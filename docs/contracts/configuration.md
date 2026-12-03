@@ -16,7 +16,7 @@ preserving mode has its own limited [scope](installer.md#preserving-an-existing-
 | `common/git/.gitignore_global` | `~/.config/git/ignore` | Global ignores |
 | `common/git/commit-template.md` | `~/.config/git/commit-template.md` | Commit template |
 | `common/git/hooks/*`, excluding its README | `~/.config/git/hooks/` | Global pre-commit/pre-push hooks |
-| `common/ssh/config` | `~/.ssh/config.dotfiles` | Included from local `~/.ssh/config` |
+| `common/ssh/config` | `~/.ssh/config.dotfiles` | Included from local `~/.ssh/config`. On macOS the installer prepends `darwin/ssh/kex.conf` when both the system and shell SSH clients support it. |
 | `darwin/kitty.conf` or `linux/common/kitty.conf` | `~/.config/kitty/kitty.conf` | Selected by OS |
 | `common/themes/*.conf` | `~/.config/kitty/` | Shared themes |
 | `linux/arch/.config/kitty/*.conf` | `~/.config/kitty/` | Arch theme overrides |
