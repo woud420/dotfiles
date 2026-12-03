@@ -625,9 +625,17 @@ install_git_hooks() {
 # OpenSSH's first-value semantics; identity files remain machine-local.
 install_ssh_config() {
     local src="$DOTFILES_DIR/common/ssh/config"
+    local macos_kex="$DOTFILES_DIR/darwin/ssh/kex.conf" generated=""
     [[ -f "$src" ]] || return 0
 
     log_step "Installing shared SSH config..."
+    if [[ "$OS" == "macos" ]] &&
+        /usr/bin/ssh -G -F "$macos_kex" localhost >/dev/null 2>&1 &&
+        ssh -G -F "$macos_kex" localhost >/dev/null 2>&1; then
+        generated="$(mktemp "${TMPDIR:-/tmp}/dotfiles-ssh-config.XXXXXX")"
+        cat "$macos_kex" "$src" > "$generated"
+        src="$generated"
+    fi
     if [[ "$CHECK_MODE" == "true" ]]; then
         install_file "$src" "$HOME/.ssh/config.dotfiles"
         if [[ ! -f "$HOME/.ssh/config" ]] || ! grep -q '^[[:space:]]*Include[[:space:]].*config\.dotfiles' "$HOME/.ssh/config"; then
@@ -652,10 +660,13 @@ install_ssh_config() {
             } > "$HOME/.ssh/config.tmp$$"
             mv "$HOME/.ssh/config.tmp$$" "$HOME/.ssh/config"
             chmod 600 "$HOME/.ssh/config"
-            audit_action "prepend" "$src" "$HOME/.ssh/config" "Include directive"
+            audit_action "prepend" "$DOTFILES_DIR/common/ssh/config" "$HOME/.ssh/config" "Include directive"
         fi
     else
-        log_info "Would copy: common/ssh/config -> ~/.ssh/config.dotfiles (Include'd from ~/.ssh/config)"
+        log_info "Would install shared SSH config -> ~/.ssh/config.dotfiles (Include'd from ~/.ssh/config)"
+    fi
+    if [[ -n "$generated" ]]; then
+        rm -f "$generated"
     fi
 }
 
