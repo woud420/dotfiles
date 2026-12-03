@@ -157,7 +157,25 @@ assert_file "$TEST_HOME/.config/kitty/kitty.conf"
 assert_file "$TEST_HOME/.config/shell-functions/git.sh"
 assert_regular_copy "$TEST_HOME/.config/shell-functions/editor.sh" "$ROOT_DIR/common/shell-functions/editor.sh"
 assert_regular_copy "$TEST_HOME/.config/shell-functions/which.sh" "$ROOT_DIR/common/shell-functions/which.sh"
-assert_regular_copy "$TEST_HOME/.ssh/config.dotfiles" "$ROOT_DIR/common/ssh/config"
+managed_ssh="$TEST_HOME/.ssh/config.dotfiles"
+common_ssh="$ROOT_DIR/common/ssh/config"
+if [[ "$OSTYPE" == darwin* ]] &&
+    /usr/bin/ssh -Q kex | grep -Fx 'mlkem768x25519-sha256' >/dev/null &&
+    ssh -Q kex | grep -Fx 'mlkem768x25519-sha256' >/dev/null; then
+    cat "$ROOT_DIR/darwin/ssh/kex.conf" "$common_ssh" > "$TMP_DIR/expected-ssh"
+    assert_regular_copy "$managed_ssh" "$TMP_DIR/expected-ssh"
+    # Reproduce macOS's system preference after loading the user's config.
+    cat > "$TMP_DIR/ssh-client.conf" <<EOF
+Include "$managed_ssh"
+Host *
+  KexAlgorithms ^ecdh-sha2-nistp256
+EOF
+    kex="$(ssh -G -F "$TMP_DIR/ssh-client.conf" example.invalid 2>/dev/null | awk '$1 == "kexalgorithms" { print $2 }')"
+    [[ "$kex" == mlkem768x25519-sha256,* ]] || fail "ML-KEM must be the first SSH key exchange"
+    [[ ",$kex," == *,curve25519-sha256,* ]] || fail "SSH must retain a classical fallback"
+else
+    assert_regular_copy "$managed_ssh" "$common_ssh"
+fi
 grep -q 'Include ~/.ssh/config.dotfiles' "$TEST_HOME/.ssh/config" || fail "shared SSH include is missing"
 grep -q 'IdentityFile ~/.ssh/github_ed25519' "$TEST_HOME/.ssh/config" || fail "machine-local SSH identity was lost"
 ! grep -Eq '^[[:space:]]*IdentityFile[[:space:]]' "$TEST_HOME/.ssh/config.dotfiles" \
