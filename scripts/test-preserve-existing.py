@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory(prefix='dotfiles-preserve-test.') as temporary:
         env.update(HOME=str(home), PATH=str(stubs) + ':/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
                    DOTFILES_SKIP_PRIVATE_SKILLS='1' if skip_skills else '0', CI='', KITTY_PID='',
                    CALL_LOG=str(calls), DOTFILES_BACKUP_DIR=str(temp / (home.name + '-backup')),
-                   DOTFILES_FULL_INSTALL='1')
+                   DOTFILES_FULL_INSTALL='1', DOTFILES_SWAY_WRAPPER=str(home / 'sway-wrapper'))
         env['GIT_CONFIG_GLOBAL'] = str(home / '.gitconfig')
         env['GIT_CONFIG_NOSYSTEM'] = '1'
         p = subprocess.run(['/bin/bash', str(source / 'install.sh'), *args], env=env,
