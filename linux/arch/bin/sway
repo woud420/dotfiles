@@ -1,0 +1,15 @@
+#!/bin/sh
+
+export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-sway:wlroots:swayfx}"
+export XDG_SESSION_DESKTOP="${XDG_SESSION_DESKTOP:-sway:wlroots:swayfx}"
+export XDG_SESSION_TYPE="${XDG_SESSION_TYPE:-wayland}"
+export MOZ_ENABLE_WAYLAND=1
+
+case " $* " in
+  *" --unsupported-gpu "*)
+    exec /usr/bin/sway "$@"
+    ;;
+  *)
+    exec /usr/bin/sway --unsupported-gpu "$@"
+    ;;
+esac

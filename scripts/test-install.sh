@@ -116,6 +116,7 @@ run_installer() {
     DOTFILES_INSTALL_TEST_LOG="$STUB_LOG" \
     DOTFILES_BACKUP_DIR="$backup_dir" \
     DOTFILES_FULL_INSTALL=1 \
+    DOTFILES_SWAY_WRAPPER="$home/sway-wrapper" \
         "$ROOT_DIR/install.sh" "$@"
 }
 
@@ -199,6 +200,8 @@ if [[ "$os_id" == "arch" ]]; then
     assert_regular_copy "$TEST_HOME/.mozilla/firefox/test.default/chrome/userChrome.css" "$ROOT_DIR/linux/arch/firefox/chrome/userChrome.css"
     assert_regular_copy "$TEST_HOME/.mozilla/firefox/test.default/chrome/userContent.css" "$ROOT_DIR/linux/arch/firefox/chrome/userContent.css"
     assert_regular_copy "$TEST_HOME/.vim/settings/theme-overlay.vim" "$ROOT_DIR/linux/arch/.vim/settings/theme-overlay.vim"
+    assert_regular_copy "$TEST_HOME/sway-wrapper" "$ROOT_DIR/linux/arch/bin/sway"
+    [[ -x "$TEST_HOME/sway-wrapper" ]] || fail "sway wrapper is not executable"
 elif [[ "$(uname -s)" == "Darwin" ]]; then
     assert_regular_copy "$TEST_HOME/.vim/settings/theme-overlay.vim" "$ROOT_DIR/darwin/.vim/settings/theme-overlay.vim"
 else

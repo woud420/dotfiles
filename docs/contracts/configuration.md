@@ -30,6 +30,7 @@ preserving mode has its own limited [scope](installer.md#preserving-an-existing-
 | `darwin/launchd/com.woud420.vim-plug-update.plist` | `~/Library/LaunchAgents/` | macOS weekly plugin schedule |
 | `linux/common/systemd/vim-plug-update.{service,timer}` | `~/.config/systemd/user/` | Linux schedule when systemctl is available |
 | Tracked files in `linux/arch/.config/` | Matching paths under `~/.config/` | Arch desktop, full mode only |
+| `linux/arch/bin/sway` | `/usr/local/bin/sway` | Arch, full mode only; installed with sudo. Adds `--unsupported-gpu` so SDDM can start SwayFX on NVIDIA |
 | `linux/arch/firefox/` theme/settings files | Selected Firefox profile | Arch, with an existing profile |
 | `common/ai-context/AGENTS.md` plus the platform `ai-context/machine.md` | `~/.codex/AGENTS.md`, `~/.claude/CLAUDE.md` | Agent instructions, for each installed assistant; replaces existing files (backed up) |
 | Selected Git-tracked files in `private/skills/` | `~/.agents/skills/`, plus `~/.claude/skills/` when `claude` is installed | See [private skills](../operations/private-skills.md) for preserving-mode destinations |
