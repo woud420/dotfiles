@@ -133,6 +133,7 @@ run_installer() {
     DOTFILES_SSHD_KEX_DROPIN="$home/sshd-pq-kex.conf" \
     DOTFILES_REX_PACMAN_ETC="$home/etc" \
     XDG_RUNTIME_DIR="$TMP_DIR/run" \
+    DOTFILES_SWAY_WRAPPER="$home/sway-wrapper" \
         "$ROOT_DIR/install.sh" "$@"
 }
 
@@ -290,6 +291,8 @@ if [[ "$os_id" == "arch" ]]; then
     [[ "$(grep -cxF "Include = $TEST_HOME/etc/pacman.d/rex.conf" "$TEST_HOME/etc/pacman.conf")" == 1 ]] \
         || fail "pacman.conf does not include the Rex repository exactly once"
     grep -qx 'rex server install' "$STUB_LOG" || fail "the Rex server was not enabled"
+    assert_regular_copy "$TEST_HOME/sway-wrapper" "$ROOT_DIR/linux/arch/bin/sway"
+    [[ -x "$TEST_HOME/sway-wrapper" ]] || fail "sway wrapper is not executable"
     run_installer "$TEST_HOME" "$INSTALL_BACKUP" --no-packages > "$TMP_DIR/reinstall.log"
     [[ "$(grep -cxF "Include = $TEST_HOME/etc/pacman.d/rex.conf" "$TEST_HOME/etc/pacman.conf")" == 1 ]] \
         || fail "a second install added the Rex repository to pacman.conf again"

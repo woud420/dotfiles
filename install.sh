@@ -1004,6 +1004,31 @@ install_desktop_configs() {
     done < <(desktop_config_files)
 }
 
+# SwayFX exits on NVIDIA unless started with --unsupported-gpu. SDDM runs plain
+# `sway` through the login shell, before any user PATH setup, so the wrapper goes
+# in /usr/local/bin, which /etc/profile puts ahead of /usr/bin for every shell.
+install_sway_wrapper() {
+    if ! is_arch_family || [[ "$MINIMAL_MODE" == "true" ]]; then
+        return 0
+    fi
+
+    local source="$DOTFILES_DIR/linux/arch/bin/sway"
+    local target="${DOTFILES_SWAY_WRAPPER:-/usr/local/bin/sway}"
+    local -a sudo_cmd=()
+    [[ -w "$(dirname "$target")" ]] || sudo_cmd=("${SUDO_CMD[@]}")
+
+    if state_only_mode; then
+        install_file "$source" "$target"
+    elif [[ "$DRY_RUN" == "true" ]]; then
+        log_info "Would install${sudo_cmd[*]:+ (sudo)}: $source -> $target"
+    elif cmp -s "$source" "$target" && [[ -x "$target" ]]; then
+        log_info "Up to date: $target"
+    else
+        "${sudo_cmd[@]}" install -m 755 "$source" "$target"
+        log_success "Installed $source -> $target"
+    fi
+}
+
 firefox_default_profile() {
     local firefox_root="$HOME/.mozilla/firefox"
     local profiles_ini="$firefox_root/profiles.ini"
@@ -2018,6 +2043,7 @@ main() {
     install_shell_functions     # 3. Shell functions (depends on shell configs)
     install_terminal_config     # 4. Terminal configs (kitty, htop)
     install_desktop_configs     # 5. Linux desktop configs (sway/waybar/gtk) - arch only
+    install_sway_wrapper        # 5b. /usr/local/bin/sway adds --unsupported-gpu - arch only
     install_firefox_config      # 6. Firefox profile chrome/content theme - arch only
     install_vim_config          # 7. Vim setup (plugins, settings, CoC compilation)
     install_neovim_config       # 8. Neovim bridge to Vim config
