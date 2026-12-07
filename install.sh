@@ -10,6 +10,7 @@
 #    - Shell configs (foundation)
 #    - Git configuration + personal git hooks
 #    - Shared SSH defaults (via Include)
+#    - sshd post-quantum-only key exchange (arch only, when sshd is installed)
 #    - Shell functions & sudo-askpass helper
 #    - Terminal configs (kitty, htop)
 #    - Linux desktop configs (sway/waybar/gtk, arch only)
@@ -656,6 +657,54 @@ install_ssh_config() {
         fi
     else
         log_info "Would copy: common/ssh/config -> ~/.ssh/config.dotfiles (Include'd from ~/.ssh/config)"
+    fi
+}
+
+# Restrict sshd to post-quantum hybrid key exchange. Arch only, and only where
+# sshd exists and OpenSSH knows mlkem768x25519-sha256 (9.9+): an unknown
+# algorithm would make sshd reject its whole config. A live install is checked
+# with `sshd -t` and removed again if sshd rejects it.
+install_sshd_pq_kex() {
+    if ! is_arch_family || [[ "$MINIMAL_MODE" == "true" ]] || ! command -v sshd >/dev/null 2>&1; then
+        return 0
+    fi
+    if ! ssh -Q kex 2>/dev/null | grep -qx 'mlkem768x25519-sha256'; then
+        log_warning "OpenSSH lacks mlkem768x25519-sha256; skipping the sshd post-quantum key exchange drop-in"
+        return 0
+    fi
+
+    local source="$DOTFILES_DIR/linux/arch/sshd/05-pq-kex.conf"
+    local target="${DOTFILES_SSHD_KEX_DROPIN:-/etc/ssh/sshd_config.d/05-pq-kex.conf}"
+    if [[ ! -d "$(dirname "$target")" ]]; then
+        log_warning "$(dirname "$target") does not exist; skipping the sshd post-quantum key exchange drop-in"
+        return 0
+    fi
+
+    local -a sudo_cmd=()
+    [[ -w "$(dirname "$target")" ]] || sudo_cmd=("${SUDO_CMD[@]}")
+
+    if state_only_mode; then
+        install_file "$source" "$target"
+    elif [[ "$DRY_RUN" == "true" ]]; then
+        log_info "Would install${sudo_cmd[*]:+ (sudo)}: $source -> $target"
+    elif cmp -s "$source" "$target"; then
+        log_info "Up to date: $target"
+    else
+        log_step "Installing sshd post-quantum key exchange..."
+        "${sudo_cmd[@]}" install -m 644 "$source" "$target"
+        audit_action "copy" "$source" "$target" "sshd post-quantum key exchange"
+        # A test target is not read by the running sshd: skip validation and reload.
+        if [[ -z "${DOTFILES_SSHD_KEX_DROPIN:-}" ]]; then
+            if ! "${sudo_cmd[@]}" sshd -t; then
+                "${sudo_cmd[@]}" rm -f "$target"
+                log_error "sshd -t rejected $target; removed it and left sshd unchanged"
+                return 0
+            fi
+            if systemctl is-active --quiet sshd; then
+                "${sudo_cmd[@]}" systemctl reload sshd
+            fi
+        fi
+        log_success "Installed $source -> $target"
     fi
 }
 
@@ -1784,6 +1833,7 @@ main() {
     install_git_config         # 2. Git configuration (.gitconfig)
     install_git_hooks           # 2b. Personal global Git hooks
     install_ssh_config          # 2c. Shared SSH defaults (via Include)
+    install_sshd_pq_kex         # 2d. sshd post-quantum-only key exchange - arch only
     install_shell_functions     # 3. Shell functions (depends on shell configs)
     install_terminal_config     # 4. Terminal configs (kitty, htop)
     install_desktop_configs     # 5. Linux desktop configs (sway/waybar/gtk) - arch only
