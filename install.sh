@@ -691,6 +691,7 @@ install_sshd_pq_kex() {
         log_info "Up to date: $target"
     else
         log_step "Installing sshd post-quantum key exchange..."
+        backup_file "$target"
         "${sudo_cmd[@]}" install -m 644 "$source" "$target"
         audit_action "copy" "$source" "$target" "sshd post-quantum key exchange"
         # A test target is not read by the running sshd: skip validation and reload.
