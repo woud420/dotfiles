@@ -75,7 +75,11 @@ has Arch and Debian container jobs and a macOS job, checking deployed copies and
 platform/editor configuration. The macOS job also installs Neovim, fzf and
 tree-sitter-cli with Homebrew, loads the Neovim config with its plugins, builds
 two tree-sitter parsers, runs the editor parity script, and checks the zsh fzf
-fallback under a pty.
+fallback under a pty. The Arch job installs OpenSSH and generates host keys, so
+the installer writes the sshd key exchange drop-in to the container's `/etc`
+with sudo and validates it with `sshd -t`. The job then compares the file and
+checks the effective `KexAlgorithms` with `sshd -T`. No sshd is running there,
+so the reload is not exercised.
 
 Use an actual CI run for the tested revision before claiming hosted coverage.
 These jobs validate fixtures and runner environments; visual checks and real
