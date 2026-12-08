@@ -14,5 +14,7 @@ unless stated otherwise.
 - [Validation](validation.md): repository checks, temporary-home coverage, editor
   parity, and CI scope.
 - [Arch desktop](arch-desktop.md): SwayFX, Waybar, Firefox, packages, and reloads.
+- [SSH server](ssh-server.md): post-quantum-only sshd key exchange on Arch,
+  client checks, verification, and rollback.
 
 For exact mode behavior and installed paths, use [contracts](../contracts/README.md).

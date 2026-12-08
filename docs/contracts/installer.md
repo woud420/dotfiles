@@ -10,7 +10,7 @@ the supported options.
 | --- | --- |
 | No option | Full installation: packages, managed configuration, plugins, optional tools, context, skills, rtk setup for installed assistants, and plugin update scheduling |
 | `--no-packages` | Skips OS package installation; retains the other full-install steps, including plugin and optional fzf downloads |
-| `--minimal` | Uses server Bash; skips packages, desktop/Firefox, plugin installation/scheduling, optional tools, askpass, agent context, rtk setup, and private skills |
+| `--minimal` | Uses server Bash; skips packages, desktop/Firefox, the sshd key exchange drop-in, plugin installation/scheduling, optional tools, askpass, agent context, rtk setup, and private skills |
 | `--preserve-existing` | Keeps active configuration; syncs selected skills and adds eligible unused helpers and themes |
 | `--dry-run` | Reports planned actions without applying them; combine with the mode being previewed |
 | `--check` | Compares managed live files with repository sources and reports drift |
@@ -46,6 +46,16 @@ Backups retain the first saved copy of a target within that backup directory.
 `--backup-only` also includes `.config/shell/local.sh` and
 `.ssh/config` when present. It snapshots files visited
 by the selected platform/mode, not the entire home directory.
+
+One managed target lives outside the home directory: on Arch with sshd and
+OpenSSH 9.9+, the post-quantum key exchange drop-in at
+`/etc/ssh/sshd_config.d/05-pq-kex.conf`. A full install writes it with sudo,
+using `sudo -A` when an askpass helper is configured. It then validates the
+config with `sshd -t`, deletes the new file if sshd rejects it, and reloads
+sshd if it is running. Reloading leaves open sessions connected. The backup is
+saved under `files/absolute/etc/ssh/sshd_config.d/`. `--check`, `--backup-only`
+and `--dry-run` only read the file and never use sudo. See the
+[SSH server guide](../operations/ssh-server.md).
 
 The systemd timer enablement link is scheduling metadata; configuration files
 themselves are copied. Recovery is manual: there is no `--restore` option or
@@ -112,8 +122,8 @@ initialization but cannot enumerate its missing contents.
 ## Platform and environment selection
 
 macOS uses Homebrew. Linux package branches cover Debian/Ubuntu, Arch,
-Fedora/RHEL/CentOS, and Alpine. Desktop and Firefox configuration are restricted
-to Arch; Firefox needs an existing profile discoverable through
+Fedora/RHEL/CentOS, and Alpine. Desktop, Firefox, and sshd key exchange
+configuration are restricted to Arch; Firefox needs an existing profile discoverable through
 `~/.mozilla/firefox/profiles.ini`.
 
 Containers automatically select minimal mode unless `DOTFILES_FULL_INSTALL`
