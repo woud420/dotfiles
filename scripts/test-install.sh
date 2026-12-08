@@ -116,6 +116,7 @@ run_installer() {
     DOTFILES_INSTALL_TEST_LOG="$STUB_LOG" \
     DOTFILES_BACKUP_DIR="$backup_dir" \
     DOTFILES_FULL_INSTALL=1 \
+    DOTFILES_SSHD_KEX_DROPIN="$home/sshd-pq-kex.conf" \
         "$ROOT_DIR/install.sh" "$@"
 }
 
@@ -199,11 +200,17 @@ if [[ "$os_id" == "arch" ]]; then
     assert_regular_copy "$TEST_HOME/.mozilla/firefox/test.default/chrome/userChrome.css" "$ROOT_DIR/linux/arch/firefox/chrome/userChrome.css"
     assert_regular_copy "$TEST_HOME/.mozilla/firefox/test.default/chrome/userContent.css" "$ROOT_DIR/linux/arch/firefox/chrome/userContent.css"
     assert_regular_copy "$TEST_HOME/.vim/settings/theme-overlay.vim" "$ROOT_DIR/linux/arch/.vim/settings/theme-overlay.vim"
+    if command -v sshd >/dev/null 2>&1 && ssh -Q kex 2>/dev/null | grep -qx 'mlkem768x25519-sha256'; then
+        assert_regular_copy "$TEST_HOME/sshd-pq-kex.conf" "$ROOT_DIR/linux/arch/sshd/05-pq-kex.conf"
+    fi
 elif [[ "$(uname -s)" == "Darwin" ]]; then
     assert_regular_copy "$TEST_HOME/.vim/settings/theme-overlay.vim" "$ROOT_DIR/darwin/.vim/settings/theme-overlay.vim"
 else
     [[ ! -e "$TEST_HOME/.vim/settings/theme-overlay.vim" ]] \
         || fail "a Vim theme overlay was installed on a platform without one"
+fi
+if [[ "$os_id" != "arch" ]]; then
+    [[ ! -e "$TEST_HOME/sshd-pq-kex.conf" ]] || fail "the sshd key exchange drop-in was installed outside Arch"
 fi
 
 if ! run_installer "$TEST_HOME" "$INSTALL_BACKUP" --check > "$TMP_DIR/check-clean.log" 2>&1; then

@@ -77,7 +77,9 @@ jobs:
         run: |
           pacman -Syu --noconfirm
           pacman -S --noconfirm base-devel git zsh vim fzf sudo kitty \
-            ttf-firacode-nerd python nodejs npm curl
+            ttf-firacode-nerd python nodejs npm curl openssh
+          # Host keys, as sshdgenkeys.service creates on a booted system; sshd -t needs them
+          ssh-keygen -A
 
       - name: Create test user
         run: |
@@ -140,6 +142,15 @@ jobs:
       - name: Verify live files match the repository
         run: |
           su testuser -c "cd /home/testuser/dotfiles && DOTFILES_FULL_INSTALL=1 ./install.sh --check"
+
+      - name: Verify sshd post-quantum key exchange
+        run: |
+          cmp /etc/ssh/sshd_config.d/05-pq-kex.conf linux/arch/sshd/05-pq-kex.conf \
+            && echo "PASS: sshd drop-in installed" || { echo "FAIL: sshd drop-in missing or different"; exit 1; }
+          # sshd -T prints the key as KexAlgorithms or kexalgorithms depending on the version
+          kex="$(sshd -T | awk 'tolower($1) == "kexalgorithms" { print $2 }')"
+          [ "$kex" = "mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com" ] \
+            && echo "PASS: effective KexAlgorithms $kex" || { echo "FAIL: effective KexAlgorithms is '$kex'"; exit 1; }
 
       - name: Validate Kitty config (headless parse)
         run: |

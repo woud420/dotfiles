@@ -17,6 +17,7 @@ preserving mode has its own limited [scope](installer.md#preserving-an-existing-
 | `common/git/commit-template.md` | `~/.config/git/commit-template.md` | Commit template |
 | `common/git/hooks/*`, excluding its README | `~/.config/git/hooks/` | Global pre-commit/pre-push hooks |
 | `common/ssh/config` | `~/.ssh/config.dotfiles` | Included from local `~/.ssh/config` |
+| `linux/arch/sshd/05-pq-kex.conf` | `/etc/ssh/sshd_config.d/05-pq-kex.conf` | Arch with sshd and OpenSSH 9.9+, full mode only. Post-quantum-only sshd key exchange; see the [SSH server guide](../operations/ssh-server.md) |
 | `darwin/kitty.conf` or `linux/common/kitty.conf` | `~/.config/kitty/kitty.conf` | Selected by OS |
 | `common/themes/*.conf` | `~/.config/kitty/` | Shared themes |
 | `linux/arch/.config/kitty/*.conf` | `~/.config/kitty/` | Arch theme overrides |
