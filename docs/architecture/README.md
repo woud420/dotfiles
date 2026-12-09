@@ -17,7 +17,7 @@ keeping package managers, desktop components, and visual style platform-specific
 | [`common/ai-context/`](../../common/ai-context/) | Shared agent instructions |
 | [`darwin/`](../../darwin/README.md) | Homebrew bundle, macOS Kitty, launchd, and machine context |
 | [`linux/`](../../linux/README.md) | Distro packages, shared Linux Kitty/systemd files, and machine context |
-| [`linux/arch/`](../../linux/arch/README.md) | Desktop configuration, Firefox styling, and Kitty overlays |
+| [`linux/arch/`](../../linux/arch/README.md) | Desktop configuration, Firefox styling, Kitty overlays, and the sshd key exchange drop-in |
 | `private/skills/` | Pinned private skillpack submodule, maintained in its own repository |
 | [`scripts/`](../../scripts/) | Installer tests, editor checks, and update helpers |
 
@@ -30,16 +30,19 @@ over SSH, or in a container. It then chooses one of these paths:
 2. `--preserve-existing` syncs selected skills and adds eligible unused helpers
    and themes, then returns.
 3. The regular path installs packages when enabled, then visits shell, Git,
-   SSH, shell functions, terminal, Arch desktop/Firefox, Vim/Neovim, the plugin
-   update schedule, optional tools, agent context, and private skills.
+   SSH, Arch sshd key exchange, shell functions, terminal, Arch desktop/Firefox,
+   Vim/Neovim, the plugin update schedule, optional tools, agent context, and
+   private skills.
 
 On the regular path, `--dry-run`, `--check`, and `--backup-only` change how those
 steps operate. See the [installer contract](../contracts/installer.md) for
 their scope and exclusions.
 
 Managed configuration is copied into the home directory, so live edits leave
-the repository unchanged. The installer can compare those copies with their
-sources; backups retain home-relative paths and an audit log.
+the repository unchanged. The one exception is the Arch sshd key exchange
+drop-in, which goes to `/etc/ssh/sshd_config.d/` with sudo. The installer can
+compare those copies with their sources; backups retain home-relative paths,
+store that drop-in under `files/absolute/`, and keep an audit log.
 
 ## Configuration boundaries
 
