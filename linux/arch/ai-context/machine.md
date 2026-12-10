@@ -12,5 +12,7 @@
 ## Notes
 
 - NVIDIA GPU with the `nvidia-open` driver
+- Rex (Superlogical) from its own pacman repo; a personal Rex server starts at
+  boot (`rex.socket` with lingering), and clients connect over SSH
 - Catppuccin colours with the personal-pink Kitty background
 - Modern CLI tools: ripgrep, fd, bat, eza

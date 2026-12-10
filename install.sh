@@ -11,6 +11,7 @@
 #    - Git configuration + personal git hooks
 #    - Shared SSH defaults (via Include)
 #    - sshd post-quantum-only key exchange (arch only, when sshd is installed)
+#    - Rex: signed pacman repo, rex package, server at boot (arch only)
 #    - Shell functions & sudo-askpass helper
 #    - Terminal configs (kitty, htop)
 #    - Linux desktop configs (sway/waybar/gtk, arch only)
@@ -706,6 +707,149 @@ install_sshd_pq_kex() {
             fi
         fi
         log_success "Installed $source -> $target"
+    fi
+}
+
+# Superlogical Rex, Arch only: its signed pacman repository, the rex package, and
+# a personal server for this account that starts at boot. The signing key is
+# vendored in linux/arch/rex/ and pinned here; pacman checks the repository
+# database and every package against it.
+REX_KEY_FINGERPRINT="E28636AC71905C6DDE40C1EDFAA6B80F641307A7"
+
+rex_key_trusted() {
+    # pacman's keyring is world-readable; a locally signed key has full validity
+    gpg --homedir /etc/pacman.d/gnupg --no-auto-check-trustdb --batch --with-colons \
+        --list-keys "$REX_KEY_FINGERPRINT" 2>/dev/null \
+        | awk -F: '$1 == "pub" && ($2 == "f" || $2 == "u") { found = 1 } END { exit !found }'
+}
+
+rex_server_at_boot() {
+    systemctl --user is-enabled --quiet rex.socket 2>/dev/null \
+        && [[ "$(loginctl show-user "$(id -un)" --property=Linger --value 2>/dev/null)" == "yes" ]]
+}
+
+install_rex() {
+    if ! is_arch_family || [[ "$MINIMAL_MODE" == "true" ]]; then
+        return 0
+    fi
+
+    local key="$DOTFILES_DIR/linux/arch/rex/rex.asc"
+    local source="$DOTFILES_DIR/linux/arch/rex/rex.conf"
+    # Tests point this at a scratch directory, and the keyring and package are left alone
+    local etc="${DOTFILES_REX_PACMAN_ETC:-/etc}"
+    local real_system=true
+    [[ -z "${DOTFILES_REX_PACMAN_ETC:-}" ]] || real_system=false
+    local target="$etc/pacman.d/rex.conf"
+    local pacman_conf="$etc/pacman.conf"
+    local include="Include = $target"
+
+    if [[ ! -f "$pacman_conf" || ! -d "$etc/pacman.d" ]]; then
+        log_warning "$pacman_conf or $etc/pacman.d is missing; skipping Rex"
+        return 0
+    fi
+
+    if state_only_mode; then
+        install_file "$source" "$target"
+        if [[ "$CHECK_MODE" == "true" ]]; then
+            CHECKED_FILES=$((CHECKED_FILES + 1))
+            if ! grep -qxF "$include" "$pacman_conf"; then
+                log_error "Missing from $pacman_conf: $include"
+                CHECK_FAILURES=$((CHECK_FAILURES + 1))
+            fi
+        else
+            backup_file "$pacman_conf"
+        fi
+        return 0
+    fi
+
+    local -a sudo_cmd=()
+    [[ -w "$etc/pacman.d" && -w "$pacman_conf" ]] || sudo_cmd=("${SUDO_CMD[@]}")
+    local need_key=false need_package=false need_server=false
+    if [[ "$real_system" == "true" ]] && ! rex_key_trusted; then
+        need_key=true
+    fi
+    if [[ "$real_system" == "true" && "$INSTALL_PACKAGES" == "true" ]] && ! pacman -Q rex >/dev/null 2>&1; then
+        need_package=true
+    fi
+    if ! rex_server_at_boot; then
+        need_server=true
+    fi
+
+    if [[ "$DRY_RUN" == "true" ]]; then
+        if [[ "$need_key" == "true" ]]; then
+            log_info "Would add and locally sign the Rex signing key $REX_KEY_FINGERPRINT (sudo)"
+        fi
+        if ! cmp -s "$source" "$target"; then
+            log_info "Would install${sudo_cmd[*]:+ (sudo)}: $source -> $target"
+        fi
+        if ! grep -qxF "$include" "$pacman_conf"; then
+            log_info "Would append to $pacman_conf: $include"
+        fi
+        if [[ "$need_package" == "true" ]]; then
+            log_info "Would run: sudo pacman -Syu --needed --noconfirm rex"
+        fi
+        if [[ "$need_server" == "true" ]]; then
+            log_info "Would run: rex server install"
+        fi
+        return 0
+    fi
+
+    log_step "Installing the Rex server..."
+    if [[ "$need_key" == "true" ]]; then
+        if ! gpg --show-keys --with-colons "$key" 2>/dev/null | grep -q ":$REX_KEY_FINGERPRINT:"; then
+            log_error "$key is not the pinned Rex key $REX_KEY_FINGERPRINT; skipping Rex"
+            return 0
+        fi
+        if ! "${SUDO_CMD[@]}" pacman-key --add "$key" \
+            || ! "${SUDO_CMD[@]}" pacman-key --lsign-key "$REX_KEY_FINGERPRINT"; then
+            log_error "Could not trust the Rex signing key; skipping Rex"
+            return 0
+        fi
+        audit_action "trust" "$key" "pacman keyring" "Rex signing key $REX_KEY_FINGERPRINT"
+    fi
+
+    if cmp -s "$source" "$target"; then
+        log_info "Up to date: $target"
+    else
+        backup_file "$target"
+        "${sudo_cmd[@]}" install -m 644 "$source" "$target"
+        audit_action "copy" "$source" "$target" "Rex pacman repository"
+        log_success "Installed $source -> $target"
+    fi
+    if ! grep -qxF "$include" "$pacman_conf"; then
+        backup_file "$pacman_conf"
+        printf '%s\n' "$include" | "${sudo_cmd[@]}" tee -a "$pacman_conf" >/dev/null
+        audit_action "append" "" "$pacman_conf" "$include"
+        log_success "Added to $pacman_conf: $include"
+    fi
+
+    # Arch doesn't support partial upgrades, so syncing the new repository
+    # comes with a full upgrade. Later Rex updates arrive with system updates.
+    if [[ "$need_package" == "true" ]]; then
+        log_step "Installing rex with a full system upgrade..."
+        "${SUDO_CMD[@]}" pacman -Syu --needed --noconfirm rex \
+            || log_warning "Failed to install rex"
+    fi
+
+    if ! command -v rex >/dev/null 2>&1; then
+        log_info "rex is not installed; skipping the Rex server"
+        return 0
+    fi
+    if [[ "$need_server" == "false" ]]; then
+        log_info "Rex server already starts at boot"
+        return 0
+    fi
+    # The server runs under the systemd user manager, which needs a login session
+    if [[ -z "${XDG_RUNTIME_DIR:-}" ]] || ! command -v systemctl >/dev/null 2>&1; then
+        log_info "No systemd user session; run 'rex server install' after logging in"
+        return 0
+    fi
+    # Enables rex.socket and lingering, so the server starts at boot
+    if rex server install; then
+        audit_action "enable" "" "rex.socket" "rex server install, with lingering"
+        log_success "Rex server enabled: rex.socket starts it at boot"
+    else
+        log_warning "rex server install failed; run it by hand"
     fi
 }
 
@@ -1704,6 +1848,14 @@ run_doctor() {
             DOCTOR_FAILURES=$((DOCTOR_FAILURES + 1))
         fi
 
+        doctor_require_command rex
+        if rex_server_at_boot; then
+            log_success "Rex server starts at boot (rex.socket, lingering)"
+        else
+            log_error "Rex server does not start at boot; run ./install.sh or rex server install"
+            DOCTOR_FAILURES=$((DOCTOR_FAILURES + 1))
+        fi
+
         doctor_optional_command docker
         doctor_optional_command kubectl
         if [[ ! -f "$HOME/.config/waybar/modules/mailsecrets.py" ]]; then
@@ -1857,6 +2009,7 @@ main() {
     install_git_hooks           # 2b. Personal global Git hooks
     install_ssh_config          # 2c. Shared SSH defaults (via Include)
     install_sshd_pq_kex         # 2d. sshd post-quantum-only key exchange - arch only
+    install_rex                 # 2e. Rex repo, package, and server at boot - arch only
     install_shell_functions     # 3. Shell functions (depends on shell configs)
     install_terminal_config     # 4. Terminal configs (kitty, htop)
     install_desktop_configs     # 5. Linux desktop configs (sway/waybar/gtk) - arch only
