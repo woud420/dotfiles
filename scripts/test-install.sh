@@ -110,6 +110,7 @@ run_installer() {
     shift 2
 
     HOME="$home" \
+    CODEX_HOME="$home/.codex" \
     PATH="$STUB_DIR:$PATH" \
     KITTY_PID='' \
     DOTFILES_SKIP_PRIVATE_SKILLS="${DOTFILES_SKIP_PRIVATE_SKILLS:-1}" \
@@ -178,6 +179,54 @@ done
     || fail "agent context must not be written to the home folder"
 grep -q '^rtk init -g --codex ' "$STUB_LOG" || fail "rtk was not set up for Codex"
 grep -q '^rtk init -g --auto-patch ' "$STUB_LOG" || fail "rtk was not set up for Claude Code"
+
+# Inspect what the full installer restored, including the optional private hook.
+python3 - "$TEST_HOME" "${DOTFILES_SKIP_PRIVATE_SKILLS:-1}" <<'PYTEST'
+import json
+import shlex
+import sys
+from pathlib import Path
+
+home = Path(sys.argv[1])
+path = home / ".codex/hooks.json"
+config = json.loads(path.read_text())
+handlers = [(event, group.get("matcher"), hook) for event, groups in config["hooks"].items()
+            for group in groups for hook in group["hooks"]]
+git_ai = str(home / ".git-ai/bin/git-ai")
+expected = {
+    ("PreToolUse", "RTK · Route shell commands", "Bash"),
+    ("SessionStart", "Code graph · Check status at startup", "startup|resume"),
+    ("PostToolUse", "Code graph · Update after edits and commands", "Write|Edit|Bash"),
+    ("PreToolUse", "Git AI · Snapshot files before edits and shell commands", None),
+    ("PostToolUse", "Git AI · Record attribution after edits and shell commands", None),
+    ("Stop", "Git AI · Run checkpoint command at turn end", None),
+}
+if sys.argv[2] == "0":
+    expected.add(("SessionEnd", "Session review · Save local report", None))
+assert {(e, h["statusMessage"], m) for e, m, h in handlers} == expected
+assert len(handlers) == len(expected)
+for event, _, handler in handlers:
+    command = shlex.split(handler["command"])
+    if handler["statusMessage"].startswith("Git AI"):
+        assert command == [git_ai, "checkpoint", "codex", "--hook-input", "stdin"]
+    if event == "SessionEnd":
+        assert command[1:] == [str(home / ".agents/skills/session-review/scripts/end_review.py"), "codex"]
+        assert Path(command[1]).is_file()
+
+prefs = home / ".git-ai/config.json"
+settings = json.loads(prefs.read_text())
+assert settings["codex_hooks_format"] == "hooks_json"
+settings["allowed_repositories"] = ["/example"]
+prefs.write_text(json.dumps(settings))
+config["hooks"]["Stop"].append({"hooks": [{"type": "command", "command": "true"}]})
+path.write_text(json.dumps(config))
+PYTEST
+
+cp "$TEST_HOME/.codex/hooks.json" "$TMP_DIR/hooks-before-reinstall.json"
+cp "$TEST_HOME/.git-ai/config.json" "$TMP_DIR/git-ai-before-reinstall.json"
+run_installer "$TEST_HOME" "$INSTALL_BACKUP" --no-packages > "$TMP_DIR/reinstall.log"
+cmp "$TEST_HOME/.codex/hooks.json" "$TMP_DIR/hooks-before-reinstall.json"
+cmp "$TEST_HOME/.git-ai/config.json" "$TMP_DIR/git-ai-before-reinstall.json"
 
 AUDIT_LOG="$INSTALL_BACKUP/install-audit.tsv"
 [[ -f "$AUDIT_LOG" ]] || fail "audit log was not created"
