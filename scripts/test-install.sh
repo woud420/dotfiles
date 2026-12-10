@@ -78,7 +78,7 @@ exit 1
 STUB
 
 # Assistants and rtk are stubbed so the result doesn't depend on the host
-for command_name in codex claude fzf; do
+for command_name in codex claude gemini fzf; do
     cat > "$STUB_DIR/$command_name" <<'STUB'
 #!/usr/bin/env bash
 exit 0
@@ -138,18 +138,10 @@ run_installer() {
 
 run_installer "$TEST_HOME" "$INSTALL_BACKUP" --no-packages > "$TMP_DIR/install.log"
 
-assert_regular_copy "$TEST_HOME/.gemini/config/skills.json" "$ROOT_DIR/common/antigravity/skills.json"
-python3 - "$TEST_HOME" <<'PYTEST'
-import json
-import sys
-from pathlib import Path
-
-home = Path(sys.argv[1])
-manifest = home / ".gemini/config/skills.json"
-targets = [(manifest.parent / entry["path"]).resolve()
-           for entry in json.loads(manifest.read_text())["entries"]]
-assert targets == [(home / ".agents/skills").resolve()]
-PYTEST
+if ! command -v agy >/dev/null && ! command -v antigravity >/dev/null &&
+    [[ "$OSTYPE" != darwin* || ! -d /Applications/Antigravity.app ]]; then
+    [[ ! -e "$TEST_HOME/.gemini/config/skills.json" ]] || fail "Gemini CLI alone must not install the Antigravity manifest"
+fi
 
 assert_regular_copy "$TEST_HOME/.bashrc" "$ROOT_DIR/common/shell/.bashrc"
 assert_regular_copy "$TEST_HOME/.zshrc" "$ROOT_DIR/common/shell/.zshrc"
@@ -252,7 +244,21 @@ PYTEST
 
 cp "$TEST_HOME/.codex/hooks.json" "$TMP_DIR/hooks-before-reinstall.json"
 cp "$TEST_HOME/.git-ai/config.json" "$TMP_DIR/git-ai-before-reinstall.json"
+cp "$STUB_DIR/gemini" "$TEST_HOME/.local/bin/agy"
 run_installer "$TEST_HOME" "$INSTALL_BACKUP" --no-packages > "$TMP_DIR/reinstall.log"
+assert_regular_copy "$TEST_HOME/.gemini/config/skills.json" "$ROOT_DIR/common/antigravity/skills.json"
+python3 - "$TEST_HOME" <<'PYTEST'
+import json
+import sys
+from pathlib import Path
+
+home = Path(sys.argv[1])
+manifest = home / ".gemini/config/skills.json"
+targets = [(manifest.parent / entry["path"]).resolve()
+           for entry in json.loads(manifest.read_text())["entries"]]
+assert targets == [(home / ".agents/skills").resolve()]
+PYTEST
+
 cmp "$TEST_HOME/.codex/hooks.json" "$TMP_DIR/hooks-before-reinstall.json"
 cmp "$TEST_HOME/.git-ai/config.json" "$TMP_DIR/git-ai-before-reinstall.json"
 

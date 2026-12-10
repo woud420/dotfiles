@@ -1954,6 +1954,11 @@ install_preserving_existing() {
     log_info "No shell reload is needed; manual helpers run only when explicitly invoked"
 }
 
+antigravity_installed() {
+    command -v agy >/dev/null 2>&1 || command -v antigravity >/dev/null 2>&1 ||
+        [[ "$OS" == "macos" && ( -d /Applications/Antigravity.app || -d "$HOME/Applications/Antigravity.app" ) ]]
+}
+
 # Main installation function
 main() {
     # Find user-installed CLIs (claude, codex, rtk) even from a non-interactive shell
@@ -2020,7 +2025,7 @@ main() {
     install_optional_tools      # 9. Optional tools (fzf, etc.) - last
     install_ai_context          # 10. Shared agent instructions for installed assistants
     install_private_skills      # 11. Active skills from the authenticated private submodule
-    if [[ "$MINIMAL_MODE" == "false" ]]; then
+    if [[ "$MINIMAL_MODE" == "false" ]] && antigravity_installed; then
         install_file "$DOTFILES_DIR/common/antigravity/skills.json" "$HOME/.gemini/config/skills.json"
     fi
     setup_rtk                   # 12. rtk hooks for installed assistants (after AI context)
