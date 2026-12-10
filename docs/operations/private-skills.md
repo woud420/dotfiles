@@ -69,3 +69,15 @@ On a new machine, review and trust the commands in Codex Settings → Hooks or
 `/hooks`. Trust decisions and session reports stay local. To enable the
 corresponding Claude Code hook, run the installed skill's
 `scripts/install_end_hook.py --host claude` with Python.
+
+## Antigravity and Gemini CLI
+
+Full installs copy the [personal discovery manifest](../../common/antigravity/skills.json)
+to `~/.gemini/config/skills.json`, including on machines without Antigravity.
+Antigravity resolves the entry relative to the manifest directory, so it finds
+`~/.agents/skills/` under the current user's home. As with other managed file
+copies, a full install backs up an existing manifest before replacing it.
+Gemini CLI already discovers the same personal skills directory.
+
+See [Antigravity customization discovery](https://antigravity.google/docs/customization-discovery/#paths-and-patterns)
+and [Gemini CLI skill discovery](https://geminicli.com/docs/cli/skills/#discovery-tiers).

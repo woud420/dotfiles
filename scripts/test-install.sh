@@ -138,6 +138,19 @@ run_installer() {
 
 run_installer "$TEST_HOME" "$INSTALL_BACKUP" --no-packages > "$TMP_DIR/install.log"
 
+assert_regular_copy "$TEST_HOME/.gemini/config/skills.json" "$ROOT_DIR/common/antigravity/skills.json"
+python3 - "$TEST_HOME" <<'PYTEST'
+import json
+import sys
+from pathlib import Path
+
+home = Path(sys.argv[1])
+manifest = home / ".gemini/config/skills.json"
+targets = [(manifest.parent / entry["path"]).resolve()
+           for entry in json.loads(manifest.read_text())["entries"]]
+assert targets == [(home / ".agents/skills").resolve()]
+PYTEST
+
 assert_regular_copy "$TEST_HOME/.bashrc" "$ROOT_DIR/common/shell/.bashrc"
 assert_regular_copy "$TEST_HOME/.zshrc" "$ROOT_DIR/common/shell/.zshrc"
 assert_regular_copy "$TEST_HOME/.gitconfig" "$ROOT_DIR/common/git/.gitconfig"

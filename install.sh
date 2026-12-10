@@ -2020,6 +2020,9 @@ main() {
     install_optional_tools      # 9. Optional tools (fzf, etc.) - last
     install_ai_context          # 10. Shared agent instructions for installed assistants
     install_private_skills      # 11. Active skills from the authenticated private submodule
+    if [[ "$MINIMAL_MODE" == "false" ]]; then
+        install_file "$DOTFILES_DIR/common/antigravity/skills.json" "$HOME/.gemini/config/skills.json"
+    fi
     setup_rtk                   # 12. rtk hooks for installed assistants (after AI context)
     setup_codex_hooks
     backup_local_overrides
