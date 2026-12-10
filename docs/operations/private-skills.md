@@ -55,3 +55,17 @@ pin in a parent-repository commit.
 Codex reads `~/.agents/skills`, so the installer never writes `~/.codex/skills`;
 that folder holds only Codex's own `.system` skills and any Codex-only skills.
 A regular `--check` does not check that the pin is the latest remote revision.
+
+## Codex hooks
+
+A full install configures RTK, the code review graph, and Git
+AI in `~/.codex/hooks.json` (or `$CODEX_HOME/hooks.json`). The pinned private
+session-review skill supplies the seventh hook, which saves a local report at
+session end. Git AI's `codex_hooks_format` preference is set to `hooks_json`.
+Install RTK, code-review-graph, and Git AI to run their commands. The Git AI
+hooks use its standard per-user binary in `~/.git-ai/bin/`.
+
+On a new machine, review and trust the commands in Codex Settings → Hooks or
+`/hooks`. Trust decisions and session reports stay local. To enable the
+corresponding Claude Code hook, run the installed skill's
+`scripts/install_end_hook.py --host claude` with Python.

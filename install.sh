@@ -1407,6 +1407,28 @@ setup_rtk() {
     done
 }
 
+# Run after RTK registers its hook so the managed label is restored in place.
+setup_codex_hooks() {
+    [[ "$MINIMAL_MODE" == "false" ]] || return 0
+    local codex_dir="${CODEX_HOME:-$HOME/.codex}"
+    local review="$DOTFILES_DIR/private/skills/session-review/scripts/install_end_hook.py"
+    if [[ "$DRY_RUN" == "true" ]]; then
+        log_info "Would restore Codex hooks and Git AI hook format"
+        return 0
+    fi
+    if [[ "$CHECK_MODE" == "true" ]]; then
+        set -- --check
+    else
+        backup_file "$codex_dir/hooks.json"
+        backup_file "$HOME/.git-ai/config.json"
+    fi
+    [[ "$BACKUP_ONLY" == "false" ]] || return 0
+    python3 -B "$DOTFILES_DIR/scripts/configure-codex-hooks.py" "$@" || return 1
+    if [[ "${DOTFILES_SKIP_PRIVATE_SKILLS:-0}" != "1" && -f "$review" ]]; then
+        python3 -B "$review" --host codex "$@"
+    fi
+}
+
 private_skill_dirs() {
     local manifest="$1"
     shift
@@ -1846,6 +1868,7 @@ main() {
     install_ai_context          # 10. Shared agent instructions for installed assistants
     install_private_skills      # 11. Active skills from the authenticated private submodule
     setup_rtk                   # 12. rtk hooks for installed assistants (after AI context)
+    setup_codex_hooks
     backup_local_overrides
 
     if [[ "$CHECK_MODE" == "true" ]]; then

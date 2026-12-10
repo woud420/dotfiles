@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory(prefix='dotfiles-preserve-test.') as temporary:
     for directory in ['common', 'darwin', 'linux', '.vim']:
         shutil.copytree(ROOT / directory, source / directory)
     (source / 'scripts').mkdir(exist_ok=True)
-    for name in ['sudo-askpass.sh', 'vim-plug-update.sh']:
+    for name in ['sudo-askpass.sh', 'vim-plug-update.sh', 'configure-codex-hooks.py']:
         shutil.copy2(ROOT / 'scripts' / name, source / 'scripts' / name)
     skills = source / 'private/skills'
     entries = [dict(name=name, path=name + '/SKILL.md', status=status)
@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory(prefix='dotfiles-preserve-test.') as temporary:
 
     def invoke(home, *args, expected=0, skip_skills=False):
         env = os.environ.copy()
-        env.update(HOME=str(home), PATH=str(stubs) + ':/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
+        env.update(HOME=str(home), CODEX_HOME=str(home / '.codex'), PATH=str(stubs) + ':/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
                    DOTFILES_SKIP_PRIVATE_SKILLS='1' if skip_skills else '0', CI='', KITTY_PID='',
                    CALL_LOG=str(calls), DOTFILES_BACKUP_DIR=str(temp / (home.name + '-backup')),
                    DOTFILES_FULL_INSTALL='1', DOTFILES_SSHD_KEX_DROPIN=str(home / 'sshd-pq-kex.conf'))
