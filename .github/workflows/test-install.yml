@@ -80,6 +80,9 @@ jobs:
             ttf-firacode-nerd python nodejs npm curl openssh
           # Host keys, as sshdgenkeys.service creates on a booted system; sshd -t needs them
           ssh-keygen -A
+          # The image ships pacman's keyring without its local signing key, which an
+          # installed system gets from pacman-key --init; lsigning the Rex key needs it
+          pacman-key --init
 
       - name: Create test user
         run: |
