@@ -66,9 +66,16 @@ Install RTK, code-review-graph, and Git AI to run their commands. The Git AI
 hooks use its standard per-user binary in `~/.git-ai/bin/`.
 
 On a new machine, review and trust the commands in Codex Settings → Hooks or
-`/hooks`. Trust decisions and session reports stay local. To enable the
-corresponding Claude Code hook, run the installed skill's
-`scripts/install_end_hook.py --host claude` with Python.
+`/hooks`. Trust decisions and session reports stay local.
+
+## Claude Code hooks
+
+A full install registers the private session-review hook when the `claude` CLI
+is installed. The worker lives under `~/.claude/skills/session-review/` and the
+`SessionEnd` command is merged into `~/.claude/settings.json`. With
+`CLAUDE_CONFIG_DIR` set, full installs use that directory for both the Claude
+skill copies and hook settings. Start a new local Claude Code session to load
+the hook. Ordinary Claude chats use a separate runtime.
 
 ## Antigravity and Gemini CLI
 
