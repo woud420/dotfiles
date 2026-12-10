@@ -7,7 +7,7 @@ Its configuration lives in [`linux/arch/`](../../linux/arch/).
 
 | Component | Repository configuration |
 | --- | --- |
-| SwayFX | [`linux/arch/.config/sway/`](../../linux/arch/.config/sway/) |
+| SwayFX | [`linux/arch/.config/sway/`](../../linux/arch/.config/sway/), plus the [`sway` wrapper](../../linux/arch/bin/sway) installed to `/usr/local/bin/sway`: SwayFX refuses to start on NVIDIA without `--unsupported-gpu` |
 | Waybar and custom monitoring modules | [`linux/arch/.config/waybar/`](../../linux/arch/.config/waybar/) |
 | Rofi | [`linux/arch/.config/rofi/`](../../linux/arch/.config/rofi/) |
 | Mako | [`linux/arch/.config/mako/`](../../linux/arch/.config/mako/) |

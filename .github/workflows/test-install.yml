@@ -132,6 +132,8 @@ jobs:
             for f in .config/sway/config .config/waybar/config .config/gtk-3.0/settings.ini .config/gtk-4.0/settings.ini .vim/settings/theme-overlay.vim; do
               test -f ~/$f && echo "PASS: $f" || { echo "FAIL: $f"; exit 1; }
             done
+            test -x /usr/local/bin/sway && cmp -s /usr/local/bin/sway ~/dotfiles/linux/arch/bin/sway \
+              && echo "PASS: /usr/local/bin/sway wrapper" || { echo "FAIL: /usr/local/bin/sway wrapper"; exit 1; }
 
             echo "=== Firefox profile theme ==="
             for f in .mozilla/firefox/test.default/user.js .mozilla/firefox/test.default/chrome/userChrome.css .mozilla/firefox/test.default/chrome/userContent.css; do
