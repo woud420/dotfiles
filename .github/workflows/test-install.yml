@@ -152,6 +152,17 @@ jobs:
           [ "$kex" = "mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com" ] \
             && echo "PASS: effective KexAlgorithms $kex" || { echo "FAIL: effective KexAlgorithms is '$kex'"; exit 1; }
 
+      - name: Verify the Rex repository
+        run: |
+          cmp /etc/pacman.d/rex.conf linux/arch/rex/rex.conf \
+            && echo "PASS: Rex repository installed" || { echo "FAIL: Rex repository missing or different"; exit 1; }
+          [ "$(grep -cxF 'Include = /etc/pacman.d/rex.conf' /etc/pacman.conf)" = 1 ] \
+            && echo "PASS: pacman.conf includes it once" || { echo "FAIL: pacman.conf does not include it exactly once"; exit 1; }
+          # The installer ran with --no-packages. Installing rex checks that pacman
+          # accepts the repository's signatures with the vendored key.
+          pacman -Syu --noconfirm rex
+          rex version
+
       - name: Validate Kitty config (headless parse)
         run: |
           su testuser -c '

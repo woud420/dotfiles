@@ -18,10 +18,13 @@ trap cleanup EXIT
 mkdir -p \
     "$TEST_HOME/.mozilla/firefox/test.default/chrome" \
     "$TEST_HOME/.ssh" \
+    "$TEST_HOME/etc/pacman.d" \
     "$DRY_HOME" \
     "$STUB_DIR"
 
 printf 'pre-install bashrc\n' > "$TEST_HOME/.bashrc"
+# Stands in for /etc on Arch: the Rex step adds its repository here
+printf '[options]\n' > "$TEST_HOME/etc/pacman.conf"
 printf 'stale vimrc\n' > "$TEST_HOME/.vimrc"
 cat > "$TEST_HOME/.ssh/config" <<'SSH_CONFIG'
 Host github.com
@@ -59,6 +62,16 @@ for command_name in launchctl systemctl; do
 exit 0
 STUB
 done
+# Rex and lingering are stubbed: the real ones change this account's services
+cat > "$STUB_DIR/rex" <<'STUB'
+#!/usr/bin/env bash
+printf 'rex %s\n' "$*" >> "${DOTFILES_INSTALL_TEST_LOG:?}"
+exit 0
+STUB
+cat > "$STUB_DIR/loginctl" <<'STUB'
+#!/usr/bin/env bash
+printf 'no\n'
+STUB
 cat > "$STUB_DIR/curl" <<'STUB'
 #!/usr/bin/env bash
 exit 1
@@ -118,6 +131,8 @@ run_installer() {
     DOTFILES_BACKUP_DIR="$backup_dir" \
     DOTFILES_FULL_INSTALL=1 \
     DOTFILES_SSHD_KEX_DROPIN="$home/sshd-pq-kex.conf" \
+    DOTFILES_REX_PACMAN_ETC="$home/etc" \
+    XDG_RUNTIME_DIR="$TMP_DIR/run" \
         "$ROOT_DIR/install.sh" "$@"
 }
 
@@ -252,6 +267,13 @@ if [[ "$os_id" == "arch" ]]; then
     if command -v sshd >/dev/null 2>&1 && ssh -Q kex 2>/dev/null | grep -qx 'mlkem768x25519-sha256'; then
         assert_regular_copy "$TEST_HOME/sshd-pq-kex.conf" "$ROOT_DIR/linux/arch/sshd/05-pq-kex.conf"
     fi
+    assert_regular_copy "$TEST_HOME/etc/pacman.d/rex.conf" "$ROOT_DIR/linux/arch/rex/rex.conf"
+    [[ "$(grep -cxF "Include = $TEST_HOME/etc/pacman.d/rex.conf" "$TEST_HOME/etc/pacman.conf")" == 1 ]] \
+        || fail "pacman.conf does not include the Rex repository exactly once"
+    grep -qx 'rex server install' "$STUB_LOG" || fail "the Rex server was not enabled"
+    run_installer "$TEST_HOME" "$INSTALL_BACKUP" --no-packages > "$TMP_DIR/reinstall.log"
+    [[ "$(grep -cxF "Include = $TEST_HOME/etc/pacman.d/rex.conf" "$TEST_HOME/etc/pacman.conf")" == 1 ]] \
+        || fail "a second install added the Rex repository to pacman.conf again"
 elif [[ "$(uname -s)" == "Darwin" ]]; then
     assert_regular_copy "$TEST_HOME/.vim/settings/theme-overlay.vim" "$ROOT_DIR/darwin/.vim/settings/theme-overlay.vim"
 else
@@ -260,6 +282,8 @@ else
 fi
 if [[ "$os_id" != "arch" ]]; then
     [[ ! -e "$TEST_HOME/sshd-pq-kex.conf" ]] || fail "the sshd key exchange drop-in was installed outside Arch"
+    [[ ! -e "$TEST_HOME/etc/pacman.d/rex.conf" ]] || fail "the Rex repository was installed outside Arch"
+    ! grep -q '^rex ' "$STUB_LOG" || fail "the Rex server was enabled outside Arch"
 fi
 
 if ! run_installer "$TEST_HOME" "$INSTALL_BACKUP" --check > "$TMP_DIR/check-clean.log" 2>&1; then

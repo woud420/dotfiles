@@ -10,7 +10,7 @@ the supported options.
 | --- | --- |
 | No option | Full installation: packages, managed configuration, plugins, optional tools, context, skills, rtk setup for installed assistants, and plugin update scheduling |
 | `--no-packages` | Skips OS package installation; retains the other full-install steps, including plugin and optional fzf downloads |
-| `--minimal` | Uses server Bash; skips packages, desktop/Firefox, the sshd key exchange drop-in, plugin installation/scheduling, optional tools, askpass, agent context, rtk setup, and private skills |
+| `--minimal` | Uses server Bash; skips packages, desktop/Firefox, the sshd key exchange drop-in, Rex, plugin installation/scheduling, optional tools, askpass, agent context, rtk setup, and private skills |
 | `--preserve-existing` | Keeps active configuration; syncs selected skills and adds eligible unused helpers and themes |
 | `--dry-run` | Reports planned actions without applying them; combine with the mode being previewed |
 | `--check` | Compares managed live files with repository sources and reports drift |
@@ -47,8 +47,8 @@ Backups retain the first saved copy of a target within that backup directory.
 `.ssh/config` when present. It snapshots files visited
 by the selected platform/mode, not the entire home directory.
 
-One managed target lives outside the home directory: on Arch with sshd and
-OpenSSH 9.9+, the post-quantum key exchange drop-in at
+Two managed targets live outside the home directory. The first, on Arch with
+sshd and OpenSSH 9.9+, is the post-quantum key exchange drop-in at
 `/etc/ssh/sshd_config.d/05-pq-kex.conf`. A full install writes it with sudo,
 using `sudo -A` when an askpass helper is configured. It then validates the
 config with `sshd -t`, deletes the new file if sshd rejects it, and reloads
@@ -56,6 +56,19 @@ sshd if it is running. Reloading leaves open sessions connected. The backup is
 saved under `files/absolute/etc/ssh/sshd_config.d/`. `--check`, `--backup-only`
 and `--dry-run` only read the file and never use sudo. See the
 [SSH server guide](../operations/ssh-server.md).
+
+The second, on Arch, is the Rex pacman repository at `/etc/pacman.d/rex.conf`
+and its `Include` line in `/etc/pacman.conf`. A full install trusts the
+vendored signing key once its fingerprint matches the pinned one, then writes
+the file and appends the line with sudo, backing up both under
+`files/absolute/etc/`. With packages enabled, it installs `rex` through
+`pacman -Syu`, so the first install also upgrades the system. In a systemd
+user session it then runs `rex server install`, which enables `rex.socket`
+and lingering so the server starts at boot. Each step is skipped when already
+done. `--check` compares the file and requires the `Include` line;
+`--backup-only` and `--dry-run` only read. `--doctor` fails when `rex` is
+missing or its server doesn't start at boot. See the
+[Rex server guide](../operations/rex-server.md).
 
 The systemd timer enablement link is scheduling metadata; configuration files
 themselves are copied. Recovery is manual: there is no `--restore` option or
@@ -122,7 +135,7 @@ initialization but cannot enumerate its missing contents.
 ## Platform and environment selection
 
 macOS uses Homebrew. Linux package branches cover Debian/Ubuntu, Arch,
-Fedora/RHEL/CentOS, and Alpine. Desktop, Firefox, and sshd key exchange
+Fedora/RHEL/CentOS, and Alpine. Desktop, Firefox, sshd key exchange, and Rex
 configuration are restricted to Arch; Firefox needs an existing profile discoverable through
 `~/.mozilla/firefox/profiles.ini`.
 
