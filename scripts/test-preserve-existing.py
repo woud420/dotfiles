@@ -68,7 +68,8 @@ with tempfile.TemporaryDirectory(prefix='dotfiles-preserve-test.') as temporary:
 
     def invoke(home, *args, expected=0, skip_skills=False):
         env = os.environ.copy()
-        env.update(HOME=str(home), CODEX_HOME=str(home / '.codex'), PATH=str(stubs) + ':/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
+        env.update(HOME=str(home), CODEX_HOME=str(home / '.codex'), CLAUDE_CONFIG_DIR=str(home / '.claude'),
+                   PATH=str(stubs) + ':/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin',
                    DOTFILES_SKIP_PRIVATE_SKILLS='1' if skip_skills else '0', CI='', KITTY_PID='',
                    CALL_LOG=str(calls), DOTFILES_BACKUP_DIR=str(temp / (home.name + '-backup')),
                    DOTFILES_FULL_INSTALL='1', DOTFILES_SSHD_KEX_DROPIN=str(home / 'sshd-pq-kex.conf'),

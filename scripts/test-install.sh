@@ -124,6 +124,7 @@ run_installer() {
 
     HOME="$home" \
     CODEX_HOME="$home/.codex" \
+    CLAUDE_CONFIG_DIR="$home/claude profile" \
     PATH="$STUB_DIR:$PATH" \
     KITTY_PID='' \
     DOTFILES_SKIP_PRIVATE_SKILLS="${DOTFILES_SKIP_PRIVATE_SKILLS:-1}" \
@@ -136,6 +137,9 @@ run_installer() {
         "$ROOT_DIR/install.sh" "$@"
 }
 
+mkdir -p "$TEST_HOME/claude profile"
+printf '%s\n' '{"hooks":{"SessionEnd":[{"hooks":[{"type":"command","command":"true"}]}]}}' > "$TMP_DIR/claude-original.json"
+cp "$TMP_DIR/claude-original.json" "$TEST_HOME/claude profile/settings.json"
 run_installer "$TEST_HOME" "$INSTALL_BACKUP" --no-packages > "$TMP_DIR/install.log"
 
 if ! command -v agy >/dev/null && ! command -v antigravity >/dev/null &&
@@ -179,7 +183,7 @@ if [[ "${DOTFILES_SKIP_PRIVATE_SKILLS:-1}" == "0" ]]; then
     assert_regular_copy "$TEST_HOME/.agents/skills/skillpack-sync/SKILL.md" \
         "$ROOT_DIR/private/skills/skillpack-sync/SKILL.md"
     for skill in session-review skill-improve; do
-        assert_regular_copy "$TEST_HOME/.claude/skills/$skill/SKILL.md" \
+        assert_regular_copy "$TEST_HOME/claude profile/skills/$skill/SKILL.md" \
             "$ROOT_DIR/private/skills/$skill/SKILL.md"
     done
     [[ ! -e "$TEST_HOME/.agents/skills/archive-triage" ]] \
@@ -233,6 +237,17 @@ for event, _, handler in handlers:
         assert command[1:] == [str(home / ".agents/skills/session-review/scripts/end_review.py"), "codex"]
         assert Path(command[1]).is_file()
 
+claude = home / "claude profile"
+groups = json.loads((claude / "settings.json").read_text())["hooks"]["SessionEnd"]
+commands = [shlex.split(h["command"]) for group in groups for h in group["hooks"]]
+assert commands[0] == ["true"]
+if sys.argv[2] == "0":
+    assert len(commands) == 2
+    worker = claude / "skills/session-review/scripts/end_review.py"
+    assert commands[1][1:] == [str(worker), "claude"] and worker.is_file()
+else:
+    assert len(commands) == 1
+
 prefs = home / ".git-ai/config.json"
 settings = json.loads(prefs.read_text())
 assert settings["codex_hooks_format"] == "hooks_json"
@@ -242,6 +257,10 @@ config["hooks"]["Stop"].append({"hooks": [{"type": "command", "command": "true"}
 path.write_text(json.dumps(config))
 PYTEST
 
+if [[ "${DOTFILES_SKIP_PRIVATE_SKILLS:-1}" == "0" ]]; then
+    cmp "$TMP_DIR/claude-original.json" "$INSTALL_BACKUP/files/claude profile/settings.json"
+fi
+cp "$TEST_HOME/claude profile/settings.json" "$TMP_DIR/claude-before-reinstall.json"
 cp "$TEST_HOME/.codex/hooks.json" "$TMP_DIR/hooks-before-reinstall.json"
 cp "$TEST_HOME/.git-ai/config.json" "$TMP_DIR/git-ai-before-reinstall.json"
 cp "$STUB_DIR/gemini" "$TEST_HOME/.local/bin/agy"
@@ -259,6 +278,7 @@ targets = [(manifest.parent / entry["path"]).resolve()
 assert targets == [(home / ".agents/skills").resolve()]
 PYTEST
 
+cmp "$TEST_HOME/claude profile/settings.json" "$TMP_DIR/claude-before-reinstall.json"
 cmp "$TEST_HOME/.codex/hooks.json" "$TMP_DIR/hooks-before-reinstall.json"
 cmp "$TEST_HOME/.git-ai/config.json" "$TMP_DIR/git-ai-before-reinstall.json"
 

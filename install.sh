@@ -1552,12 +1552,14 @@ setup_rtk() {
 }
 
 # Run after RTK registers its hook so the managed label is restored in place.
-setup_codex_hooks() {
+setup_agent_hooks() {
     [[ "$MINIMAL_MODE" == "false" ]] || return 0
     local codex_dir="${CODEX_HOME:-$HOME/.codex}"
     local review="$DOTFILES_DIR/private/skills/session-review/scripts/install_end_hook.py"
+    local hosts=(codex) host
+    if command -v claude >/dev/null 2>&1; then hosts+=(claude); fi
     if [[ "$DRY_RUN" == "true" ]]; then
-        log_info "Would restore Codex hooks and Git AI hook format"
+        log_info "Would restore agent hooks and Git AI hook format"
         return 0
     fi
     if [[ "$CHECK_MODE" == "true" ]]; then
@@ -1566,10 +1568,18 @@ setup_codex_hooks() {
         backup_file "$codex_dir/hooks.json"
         backup_file "$HOME/.git-ai/config.json"
     fi
-    [[ "$BACKUP_ONLY" == "false" ]] || return 0
-    python3 -B "$DOTFILES_DIR/scripts/configure-codex-hooks.py" "$@" || return 1
+    if [[ "$BACKUP_ONLY" == "false" ]]; then
+        python3 -B "$DOTFILES_DIR/scripts/configure-codex-hooks.py" "$@" || return 1
+    fi
     if [[ "${DOTFILES_SKIP_PRIVATE_SKILLS:-0}" != "1" && -f "$review" ]]; then
-        python3 -B "$review" --host codex "$@"
+        for host in "${hosts[@]}"; do
+            if [[ "$host" == "claude" ]]; then
+                backup_file "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
+            fi
+            if [[ "$BACKUP_ONLY" == "false" ]]; then
+                CLAUDE_CONFIG_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}" python3 -B "$review" --host "$host" "$@" || return 1
+            fi
+        done
     fi
 }
 
@@ -1681,7 +1691,7 @@ install_private_skills() {
     if [[ "${#targets[@]}" -eq 0 ]]; then
         targets=("$HOME/.agents/skills")
         # Claude Code reads its own skills directory, not ~/.agents/skills
-        if command -v claude >/dev/null 2>&1; then targets+=("$HOME/.claude/skills"); fi
+        if command -v claude >/dev/null 2>&1; then targets+=("${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills"); fi
     fi
     local selected=() expected=() skill_dirs skill_dir relative target parent file_list source_list
     file_list="$(mktemp)"
@@ -2024,12 +2034,16 @@ main() {
     install_vim_update_schedule # 8b. Weekly plugin update timer (systemd/launchd)
     install_optional_tools      # 9. Optional tools (fzf, etc.) - last
     install_ai_context          # 10. Shared agent instructions for installed assistants
+    # The registrar embeds the worker path in a command run from other projects.
+    if [[ -n "${CLAUDE_CONFIG_DIR:-}" && "$CLAUDE_CONFIG_DIR" != /* ]]; then
+        CLAUDE_CONFIG_DIR="$(python3 -c 'import os; print(os.path.abspath(os.environ["CLAUDE_CONFIG_DIR"]))')"
+    fi
     install_private_skills      # 11. Active skills from the authenticated private submodule
     if [[ "$MINIMAL_MODE" == "false" ]] && antigravity_installed; then
         install_file "$DOTFILES_DIR/common/antigravity/skills.json" "$HOME/.gemini/config/skills.json"
     fi
     setup_rtk                   # 12. rtk hooks for installed assistants (after AI context)
-    setup_codex_hooks
+    setup_agent_hooks
     backup_local_overrides
 
     if [[ "$CHECK_MODE" == "true" ]]; then
