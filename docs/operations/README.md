@@ -18,5 +18,7 @@ unless stated otherwise.
   client checks, verification, and rollback.
 - [Rex server](rex-server.md): the Rex repository, package, and personal server
   on Arch, with verification, connecting, and rollback.
+- [Rex on iPhone](rex-iphone.md): Rex for iOS over WireGuard, with a VPN-only
+  sshd for its classical key exchange.
 
 For exact mode behavior and installed paths, use [contracts](../contracts/README.md).

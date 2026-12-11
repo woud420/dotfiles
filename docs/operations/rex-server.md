@@ -70,7 +70,8 @@ rex -S ssh://USER@HOST ls
 
 In Rex for Mac, choose **Add Remote Host…** and enter `ssh://USER@HOST`. The
 connection follows sshd's rules, including the
-[post-quantum key exchange](ssh-server.md).
+[post-quantum key exchange](ssh-server.md). Rex for iOS can't meet that rule;
+see [Rex on iPhone](rex-iphone.md).
 
 ## Roll back
 
