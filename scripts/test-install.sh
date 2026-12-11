@@ -26,6 +26,10 @@ printf 'pre-install bashrc\n' > "$TEST_HOME/.bashrc"
 # Stands in for /etc on Arch: the Rex step adds its repository here
 printf '[options]\n' > "$TEST_HOME/etc/pacman.conf"
 printf 'stale vimrc\n' > "$TEST_HOME/.vimrc"
+# What git-ai's install-hooks leaves in ~/.gitconfig
+TRACE2_TARGET="af_unix:stream:$TEST_HOME/.git-ai/internal/daemon/trace2.sock"
+printf '[user]\n\tname = Pre Install\n[trace2]\n\teventTarget = %s\n\teventNesting = 0\n' \
+    "$TRACE2_TARGET" > "$TEST_HOME/.gitconfig"
 cat > "$TEST_HOME/.ssh/config" <<'SSH_CONFIG'
 Host github.com
   User git
@@ -147,6 +151,13 @@ fi
 assert_regular_copy "$TEST_HOME/.bashrc" "$ROOT_DIR/common/shell/.bashrc"
 assert_regular_copy "$TEST_HOME/.zshrc" "$ROOT_DIR/common/shell/.zshrc"
 assert_regular_copy "$TEST_HOME/.gitconfig" "$ROOT_DIR/common/git/.gitconfig"
+trace2_file="$TEST_HOME/.config/git/trace2.gitconfig"
+[[ "$(git config --file "$trace2_file" trace2.eventTarget)" == "$TRACE2_TARGET" ]] ||
+    fail "trace2.eventTarget was not moved to $trace2_file"
+[[ "$(git config --file "$trace2_file" trace2.eventNesting)" == "0" ]] ||
+    fail "trace2.eventNesting was not moved to $trace2_file"
+[[ "$(HOME="$TEST_HOME" GIT_CONFIG_NOSYSTEM=1 git config --global --includes trace2.eventTarget)" == "$TRACE2_TARGET" ]] ||
+    fail "the installed ~/.gitconfig does not include $trace2_file"
 assert_regular_copy "$TEST_HOME/.vim/vimrc" "$ROOT_DIR/.vim/vimrc"
 [[ ! -e "$TEST_HOME/.vimrc" ]] || fail "stale ~/.vimrc was not retired (it shadows ~/.vim/vimrc)"
 assert_regular_copy "$TEST_HOME/.config/nvim/init.vim" "$ROOT_DIR/common/nvim/init.vim"
@@ -348,6 +359,13 @@ fi
 
 run_installer "$DRY_HOME" "$TMP_DIR/dry-backup" --dry-run --no-packages > "$TMP_DIR/dry-run.log"
 [[ -z "$(find "$DRY_HOME" -mindepth 1 -print -quit)" ]] || fail "--dry-run changed HOME"
+
+DRY_TRACE2_HOME="$TMP_DIR/dry-trace2-home"
+mkdir -p "$DRY_TRACE2_HOME"
+printf '[trace2]\n\teventTarget = /tmp/x.sock\n' > "$DRY_TRACE2_HOME/.gitconfig"
+run_installer "$DRY_TRACE2_HOME" "$TMP_DIR/dry-trace2-backup" --dry-run --no-packages > "$TMP_DIR/dry-trace2.log"
+grep -Fq "Would move trace2 settings" "$TMP_DIR/dry-trace2.log" || fail "--dry-run did not report the trace2 move"
+[[ ! -e "$DRY_TRACE2_HOME/.config/git/trace2.gitconfig" ]] || fail "--dry-run wrote the trace2 file"
 [[ ! -e "$TMP_DIR/dry-backup" ]] || fail "--dry-run created a backup directory"
 ! grep -Fxq 'rtk gain' "$STUB_LOG" || fail "installer opened RTK usage history to detect the CLI"
 
