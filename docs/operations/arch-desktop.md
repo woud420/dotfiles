@@ -48,6 +48,19 @@ Restart Firefox after changing the profile CSS; reload Sway with:
 swaymsg reload
 ```
 
+## Screensaver and lock
+
+`swayidle` starts with Sway, so changes to its timings need a new login rather
+than a reload. It plays an animation after 5 minutes, locks with `swaylock`
+after 10, and turns the display off after 15. `$mod+Escape` locks immediately.
+
+The [`screensaver` script](../../linux/arch/.config/sway/scripts/screensaver)
+opens `~/.config/sway/screensaver/index.html` in a separate Firefox kiosk
+profile, or runs `cmatrix` when that page does not exist. Preview it with
+`~/.config/sway/scripts/screensaver start` and close it with `stop`.
+
+## Checks
+
 Doctor checks the SwayFX runtime, desktop commands, portals, GTK theme, and font.
 Waybar Docker/Kubernetes modules need their respective CLIs. The optional mail
 counter stays disabled until its local `mailsecrets.py` is present; keep those

@@ -34,11 +34,19 @@ output * mode 3440x1440@165Hz bg $wallpaper fill
 
 ### Idle configuration
 #
-# Example configuration:
-#
-# exec swayidle -w \
-         # timeout 300 'swaylock --clock --datestr "%d.%m.%Y" --indicator -ef -i "assets/beautiful-morning-4k-3840x2160.jpg"'  \
-         # timeout 600 'swaymsg "output * dpms off"' resume 'swaymsg "output * dpms on"' \
+# Animation at 5 min, lock at 10, display off at 15. Do not add swayidle's
+# idlehint: logind's IdleAction=suspend would then suspend the machine and
+# drop remote Rex/SSH sessions.
+set $lock swaylock -f -i $wallpaper
+set $screensaver ~/.config/sway/scripts/screensaver
+
+exec swayidle -w \
+    timeout 300 '$screensaver start' resume '$screensaver stop' \
+    timeout 600 '$lock; $screensaver stop' \
+    timeout 900 'swaymsg "output * power off"' resume 'swaymsg "output * power on"' \
+    before-sleep '$lock'
+
+for_window [app_id="screensaver"] fullscreen enable
 
 ### Input configuration
 #
@@ -106,6 +114,9 @@ output * mode 3440x1440@165Hz bg $wallpaper fill
     # Prevent accidental wheel-click paste while scrolling.
     bindsym --whole-window button2 nop
     bindsym --whole-window --release button2 nop
+
+    # Lock the screen
+    bindsym $mod+Escape exec $lock
 
     # Reload the configuration file
     bindsym $mod+Shift+c reload
