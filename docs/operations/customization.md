@@ -44,6 +44,19 @@ handling, the guidance is removed from the saved message. `git commit -m` and
 the `git cm` alias supply a message directly and bypass the template. The template
 provides guidance; it does not enforce a commit format.
 
+## Git trace2 (git-ai)
+
+git-ai points Git's trace2 events at its daemon through an absolute socket path,
+which differs on every machine. The shared `.gitconfig` therefore includes
+`~/.config/git/trace2.gitconfig`, and a full install moves any `trace2.*`
+settings it finds in `~/.gitconfig` into that file before replacing it. Git
+ignores the include when the file is missing. The include is for trace2 only;
+other settings stay in the shared config.
+
+`git-ai install-hooks` and `git-ai upgrade` still write the block into
+`~/.gitconfig` (tracked in ENG-998), so the next install moves it again. Do not
+write `~` in `trace2.eventTarget`: Git does not expand it there and turns tracing off.
+
 ## Personal Git hooks
 
 The shared `.gitconfig` sets `core.hooksPath = ~/.config/git/hooks`.

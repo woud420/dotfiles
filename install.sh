@@ -576,10 +576,44 @@ install_shell_configs() {
     install_file "$DOTFILES_DIR/common/shell/.dircolors" "$HOME/.dircolors"
 }
 
+# git-ai writes trace2 settings, with an absolute socket path for this machine, into
+# ~/.gitconfig. Move them to the file the shared config includes, so installing the
+# shared copy keeps them.
+preserve_git_trace2() {
+    local current="$HOME/.gitconfig"
+    local local_file="$HOME/.config/git/trace2.gitconfig"
+    local settings line
+
+    [[ -f "$current" ]] || return 0
+    settings="$(git config --file "$current" --get-regexp '^trace2\.' 2>/dev/null)" || return 0
+
+    backup_file "$local_file"
+    if state_only_mode; then
+        return 0
+    fi
+    if [[ "$DRY_RUN" == "true" ]]; then
+        log_info "Would move trace2 settings from $current to $local_file"
+        return 0
+    fi
+
+    mkdir -p "$(dirname "$local_file")"
+    git config --file "$local_file" --remove-section trace2 2>/dev/null || true
+    while IFS= read -r line; do
+        if [[ "$line" == *" "* ]]; then
+            git config --file "$local_file" --add "${line%% *}" "${line#* }"
+        else
+            git config --file "$local_file" --add "$line" true
+        fi
+    done <<< "$settings"
+    audit_action "move" "$current" "$local_file" "trace2 settings kept for this machine"
+    log_info "Moved trace2 settings to $local_file"
+}
+
 # Install git configuration
 install_git_config() {
     log_step "Installing git configuration..."
 
+    preserve_git_trace2
     backup_file "$HOME/.gitconfig"
     install_file "$DOTFILES_DIR/common/git/.gitconfig" "$HOME/.gitconfig"
     

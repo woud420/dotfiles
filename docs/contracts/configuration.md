@@ -12,7 +12,7 @@ preserving mode has its own limited [scope](installer.md#preserving-an-existing-
 | `common/shell/.bashrc.server` | `~/.bashrc` | Server Bash in minimal mode |
 | `common/shell/.gnu_aliases`, `.dircolors` | `~/.gnu_aliases`, `~/.dircolors` | GNU aliases and colors |
 | `common/shell-functions/*.sh` | `~/.config/shell-functions/` | Shared modules, including disabled stubs |
-| `common/git/.gitconfig` | `~/.gitconfig` | Aliases, hooks path, commit template, local include, and shared Git policy |
+| `common/git/.gitconfig` | `~/.gitconfig` | Aliases, hooks path, commit template, the trace2 include, and shared Git policy |
 | `common/git/.gitignore_global` | `~/.config/git/ignore` | Global ignores |
 | `common/git/commit-template.md` | `~/.config/git/commit-template.md` | Commit template |
 | `common/git/hooks/*`, excluding its README | `~/.config/git/hooks/` | Global pre-commit/pre-push hooks |
