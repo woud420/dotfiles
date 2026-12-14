@@ -1,8 +1,8 @@
 # Rex on iPhone
 
-Rex for iOS reaches your personal [Rex server](rex-server.md) over SSH, through
-your own WireGuard VPN. The installer doesn't do any of this; these are manual
-steps.
+Rex for iOS reaches your personal [Rex server](rex-server.md) over SSH:
+directly on your home Wi-Fi, and through your own WireGuard VPN elsewhere. The
+installer doesn't do any of this; these are manual steps.
 
 ## Why a second sshd
 
@@ -23,17 +23,19 @@ curve25519-sha256
 curve25519-sha256@libssh.org
 ```
 
-Instead, a second sshd, `sshd-vpn`, listens on its own port, accepts classical
-key exchange, and admits only addresses in the WireGuard subnet. The phone's
-tunnel uses a WireGuard preshared key, which WireGuard provides for
-post-quantum resistance, so traffic recorded on the internet stays protected
-even though the SSH session inside it is classical. The tunnel ends at the
-router, so the last hop across your LAN carries the classical SSH session on
-its own. The main sshd stays post-quantum only.
+Instead, a second sshd, `sshd-vpn`, listens on its own port, because the main
+sshd already uses 22. It accepts classical key exchange and admits only the
+home LAN and the WireGuard subnet. The main sshd stays post-quantum only.
 
 ```text
-Rex for iOS ── ssh://…:2222 ──▶ WireGuard (preshared key) ──▶ router ── LAN ──▶ sshd-vpn ──▶ Rex server
+At home: Rex for iOS ── Wi-Fi ──▶ sshd-vpn (port 2222) ──▶ Rex server
+Away:    Rex for iOS ── WireGuard (preshared key) ──▶ router ── LAN ──▶ sshd-vpn (port 2222) ──▶ Rex server
 ```
+
+Away from home, the tunnel uses a WireGuard preshared key, which WireGuard
+provides for post-quantum resistance, so traffic recorded on the internet stays
+protected. On your LAN, including the hop from the router to the server, the
+classical SSH session is on its own.
 
 ## Values
 
@@ -54,6 +56,8 @@ Replace these placeholders with your own values. On the Arch box, the private
 | `WG_INTERFACE` | The router's WireGuard interface name |
 
 ## 1. Put the iPhone on WireGuard
+
+Skip this step if you only connect at home.
 
 Install the WireGuard app from the App Store. Then, on the server, create the
 phone's keys and tunnel config in a private directory under the runtime
@@ -101,17 +105,16 @@ Test the tunnel on mobile data rather than home Wi-Fi, because a test from
 inside the LAN can mislead. The app shows a **Latest handshake** time once the
 tunnel is up, and the router's peer shows a recent `last-handshake`.
 
-## 2. Add the VPN-only sshd
+## 2. Add the second sshd
 
 Create `/etc/ssh/sshd_config_vpn`:
 
 ```bash
 sudo tee /etc/ssh/sshd_config_vpn >/dev/null <<'EOF'
-# sshd for WireGuard peers only, for clients without post-quantum key
-# exchange such as Rex for iOS. The tunnel's preshared key keeps the path
-# post-quantum. Deliberately no Include of sshd_config.d: 05-pq-kex.conf
-# would win, and AllowUsers lines add up, so the main AllowUsers would admit
-# every address.
+# Second sshd for clients without post-quantum key exchange, such as Rex for
+# iOS, from the home LAN and WireGuard only. Deliberately no Include of
+# sshd_config.d: 05-pq-kex.conf would win, and AllowUsers lines add up, so the
+# main AllowUsers would admit every address.
 Port 2222
 ListenAddress SERVER_LAN_ADDRESS
 PidFile /run/sshd-vpn.pid
@@ -124,7 +127,8 @@ KbdInteractiveAuthentication no
 AuthenticationMethods publickey
 PermitEmptyPasswords no
 PermitRootLogin no
-AllowUsers USER@VPN_SUBNET
+AllowUsers USER@LAN_SUBNET USER@VPN_SUBNET
+UsePAM yes
 
 X11Forwarding no
 AllowAgentForwarding no
@@ -142,13 +146,17 @@ the order here doesn't matter. The phone gets `curve25519-sha256`, its only
 match. A current OpenSSH client prefers a post-quantum method and still gets
 one. Leave TCP and Unix-socket forwarding at their defaults, which allow them.
 
+`UsePAM yes` gives logins the usual systemd user session, with
+`XDG_RUNTIME_DIR` set. Arch sets it for the main sshd in `sshd_config.d`, which
+this config doesn't read.
+
 Create `/etc/systemd/system/sshd-vpn.service`, modelled on Arch's
 `sshd.service`:
 
 ```bash
 sudo tee /etc/systemd/system/sshd-vpn.service >/dev/null <<'EOF'
 [Unit]
-Description=OpenSSH Daemon for WireGuard peers
+Description=OpenSSH Daemon for the home LAN and WireGuard
 After=network.target sshdgenkeys.service
 Wants=sshdgenkeys.service
 
@@ -157,6 +165,7 @@ Type=notify-reload
 ExecStart=/usr/bin/sshd -D -f /etc/ssh/sshd_config_vpn
 KillMode=process
 Restart=always
+RestartSec=5s
 
 [Install]
 WantedBy=multi-user.target
@@ -167,28 +176,27 @@ sudo systemctl enable --now sshd-vpn
 ```
 
 `sshd -t` prints nothing when the config is valid. The second daemon uses the
-same host keys as the main one.
+same host keys as the main one. `RestartSec=5s` lets it keep retrying at boot
+until the server has its LAN address.
 
 ## 3. Authorize the phone's SSH key
 
 Install Rex from the App Store; it needs iOS 26 or later. In
 **Settings > SSH Key**, create a key or import one. A key kept in the Secure
-Enclave is always ECDSA P-256, which sshd accepts. Superlogical's docs don't
-describe exporting the public key, so use the key's copy or share action and
-get the public key to the server.
+Enclave is always ECDSA P-256, which sshd accepts. Copy the public key to the
+server. It's one line that starts with the key type, such as
+`ecdsa-sha2-nistp256`, and it isn't secret. Never copy a private key.
 
 On the server, add it with a `from=` option, so that the key works only from
-the phone's VPN address, on either sshd:
+your LAN and the phone's VPN address, on either sshd:
 
 ```bash
-echo 'from="PHONE_VPN_ADDRESS" ecdsa-sha2-nistp256 AAAA... rex-iphone' >> ~/.ssh/authorized_keys
+echo 'from="LAN_SUBNET,PHONE_VPN_ADDRESS" ecdsa-sha2-nistp256 AAAA... rex-iphone' >> ~/.ssh/authorized_keys
 ```
 
-## 4. Add the server in Rex for iOS
+If you skipped step 1, leave out `,PHONE_VPN_ADDRESS`.
 
-Turn the WireGuard tunnel on. `sshd-vpn` admits only `VPN_SUBNET`, so keep the
-tunnel on at home too. iOS runs one VPN at a time, so leave Rex's built-in
-Tailscale off; turning it on disconnects WireGuard.
+## 4. Add the server in Rex for iOS
 
 In **Settings > Remote Hosts**, add:
 
@@ -196,14 +204,22 @@ In **Settings > Remote Hosts**, add:
 ssh://USER@SERVER_NAME:2222
 ```
 
-If the name doesn't resolve, use `SERVER_LAN_ADDRESS`. On the first
-connection, compare the host key fingerprint that Rex shows with the server's:
+The port is required: without it, Rex uses 22 and reaches the main sshd. If the
+name doesn't resolve, use `SERVER_LAN_ADDRESS`.
+
+The same host works in both places. At home you don't need the tunnel. Away,
+turn WireGuard on first. iOS runs one VPN at a time, so leave Rex's built-in
+Tailscale off; turning it on disconnects WireGuard.
+
+On the first connection, compare the host key fingerprint that Rex shows with
+the server's:
 
 ```bash
 for k in /etc/ssh/ssh_host_{ed25519,ecdsa}_key.pub; do ssh-keygen -lf "$k"; done
 ```
 
-Create a session on the phone; `rex ls` on the server then lists it.
+On the server, `rex client ls` then lists the phone. Create a session on the
+phone, and `rex ls` lists that too.
 
 ## Verify
 
@@ -216,14 +232,15 @@ journalctl -u sshd-vpn -n 20
 ```
 
 Expect `active`, and sshd listening on `SERVER_LAN_ADDRESS:2222`. The main
-sshd should still list only the post-quantum methods. The `ssh` attempt from
-the LAN should fail, and the journal should show
-`not listed in AllowUsers`. After the phone connects, the journal shows
-`Accepted publickey for USER from PHONE_VPN_ADDRESS`.
+sshd should still list only the post-quantum methods. The `ssh` attempt works
+from the LAN with a key you've already authorized. After the phone connects,
+the journal shows `Accepted publickey for USER from` and the phone's address. It
+also warns that the connection
+`is not using a post-quantum key exchange algorithm`, which is expected here.
 
 If Rex reports no key exchange in common, the phone and the sshd it reached
 share no method. Rex hangs up by itself, so the journal shows only
-`Connection closed by PHONE_VPN_ADDRESS … [preauth]`, without the methods the
+`Connection closed by ADDRESS … [preauth]`, without the methods the
 phone offered. Check that the host in Rex uses port 2222, because the main sshd
 on port 22 always fails this way. If the port is right, compare `KexAlgorithms`
 with the list in [Why a second sshd](#why-a-second-sshd).
