@@ -9,8 +9,19 @@ steps.
 Rex for iOS has its own SSH client, and it
 [offers only classical key exchange](https://www.superlogical.com/rex/docs/security/post-quantum.md).
 The [SSH server](ssh-server.md) setup accepts only post-quantum hybrids, so the
-main sshd refuses the phone. sshd can't relax `KexAlgorithms` for one client,
-because the setting isn't allowed in `Match` blocks.
+main sshd and the phone have no method in common. sshd can't relax
+`KexAlgorithms` for one client, because the setting isn't allowed in `Match`
+blocks.
+
+On 2026-12-14, Rex for iOS offered these methods, in this order:
+
+```text
+ecdh-sha2-nistp384
+ecdh-sha2-nistp256
+ecdh-sha2-nistp521
+curve25519-sha256
+curve25519-sha256@libssh.org
+```
 
 Instead, a second sshd, `sshd-vpn`, listens on its own port, accepts classical
 key exchange, and admits only addresses in the WireGuard subnet. The phone's
@@ -105,7 +116,7 @@ Port 2222
 ListenAddress SERVER_LAN_ADDRESS
 PidFile /run/sshd-vpn.pid
 
-KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256
+KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,curve25519-sha256
 
 PubkeyAuthentication yes
 PasswordAuthentication no
@@ -126,8 +137,10 @@ Subsystem sftp /usr/lib/ssh/sftp-server
 EOF
 ```
 
-Post-quantum methods come first, so a client that supports them still uses
-them. Leave TCP and Unix-socket forwarding at their defaults, which allow them.
+SSH uses the first method in the client's list that the server also accepts, so
+the order here doesn't matter. The phone gets `curve25519-sha256`, its only
+match. A current OpenSSH client prefers a post-quantum method and still gets
+one. Leave TCP and Unix-socket forwarding at their defaults, which allow them.
 
 Create `/etc/systemd/system/sshd-vpn.service`, modelled on Arch's
 `sshd.service`:
@@ -208,9 +221,12 @@ the LAN should fail, and the journal should show
 `not listed in AllowUsers`. After the phone connects, the journal shows
 `Accepted publickey for USER from PHONE_VPN_ADDRESS`.
 
-If the phone fails during key exchange, the journal shows
-`Unable to negotiate with … Their offer: …`. Add one of the offered methods to
-`KexAlgorithms` and run `sudo systemctl reload sshd-vpn`.
+If Rex reports no key exchange in common, the phone and the sshd it reached
+share no method. Rex hangs up by itself, so the journal shows only
+`Connection closed by PHONE_VPN_ADDRESS … [preauth]`, without the methods the
+phone offered. Check that the host in Rex uses port 2222, because the main sshd
+on port 22 always fails this way. If the port is right, compare `KexAlgorithms`
+with the list in [Why a second sshd](#why-a-second-sshd).
 
 ## Roll back
 
