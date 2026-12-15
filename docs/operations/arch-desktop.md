@@ -50,14 +50,20 @@ swaymsg reload
 
 ## Screensaver and lock
 
-`swayidle` starts with Sway, so changes to its timings need a new login rather
-than a reload. It plays an animation after 5 minutes, locks with `swaylock`
-after 10, and turns the display off after 15. `$mod+Escape` locks immediately.
+After 5 minutes of inactivity, `swayidle` starts the ten-minute
+[Beautiful Morning animation](../../linux/arch/.config/sway/screensaver/index.html).
+At 15 minutes the display turns off and the animation stops. Timer changes
+take effect at the next Sway login.
+
+Press `$mod+Escape` to lock manually. Sway does not lock the desktop on idle
+or before sleep.
 
 The [`screensaver` script](../../linux/arch/.config/sway/scripts/screensaver)
 opens `~/.config/sway/screensaver/index.html` in a separate Firefox kiosk
-profile, or runs `cmatrix` when that page does not exist. Preview it with
-`~/.config/sway/scripts/screensaver start` and close it with `stop`.
+profile, or runs `cmatrix` when that page does not exist. Open the HTML file
+directly in Firefox to preview it. Append `?t=270` to see the balloon burners
+at night. The desktop and manual lock screen use the same
+[4K still](../../linux/arch/.config/sway/assets/beautiful-morning.png).
 
 ## Checks
 

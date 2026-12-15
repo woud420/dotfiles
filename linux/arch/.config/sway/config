@@ -23,7 +23,8 @@ set $ssh-menu rofi -show ssh
 #
 # Default wallpaper (more resolutions are available in @datadir@/backgrounds/sway/)
 #output * bg @datadir@/backgrounds/sway/Sway_Wallpaper_Blue_1920x1080.png fill
-set $wallpaper ~/.config/sway/assets/beautiful-morning-4k-3840x2160.jpg
+# Match the first and last frames of screensaver/index.html.
+set $wallpaper ~/.config/sway/assets/beautiful-morning.png
 output * mode 3440x1440@165Hz bg $wallpaper fill
 #
 # Example configuration:
@@ -34,17 +35,14 @@ output * mode 3440x1440@165Hz bg $wallpaper fill
 
 ### Idle configuration
 #
-# Animation at 5 min, lock at 10, display off at 15. Do not add swayidle's
-# idlehint: logind's IdleAction=suspend would then suspend the machine and
-# drop remote Rex/SSH sessions.
-set $lock swaylock -f -i $wallpaper
+# Start the ten-minute animation after five minutes of inactivity. Lock manually.
+# Omit idlehint so logind won't suspend active Rex or SSH sessions.
+set $lock swaylock -f -s fill -i $wallpaper
 set $screensaver ~/.config/sway/scripts/screensaver
 
 exec swayidle -w \
     timeout 300 '$screensaver start' resume '$screensaver stop' \
-    timeout 600 '$lock; $screensaver stop' \
-    timeout 900 'swaymsg "output * power off"' resume 'swaymsg "output * power on"' \
-    before-sleep '$lock'
+    timeout 900 'swaymsg "output * power off"; $screensaver stop' resume 'swaymsg "output * power on"'
 
 for_window [app_id="screensaver"] fullscreen enable
 
