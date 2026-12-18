@@ -1901,7 +1901,8 @@ run_doctor() {
 
     if is_arch_family; then
         local desktop_commands=(
-            sway waybar rofi mako grim slurp wl-copy cliphist playerctl
+            sway swayidle swaylock cmatrix waybar rofi mako grim slurp
+            wl-copy cliphist playerctl
             thunar ranger pavucontrol notify-send nmcli pactl firefox
             spotify slack steam
         )
