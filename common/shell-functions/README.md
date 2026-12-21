@@ -9,7 +9,7 @@ copies every `*.sh` file here).
 |------|---------|
 | `editor.sh` | `vi`/`vim`/`vimdiff` and `EDITOR`/`VISUAL` use Neovim when available |
 | `which.sh` | Shell-aware `which` that also reports aliases and functions |
-| `sudo.sh` | Exports `SUDO_ASKPASS` (rofi GUI prompt via `sudo -A`) when the helper is installed |
+| `sudo.sh` | Exports `SUDO_ASKPASS` (rofi GUI prompt via `sudo -A`) when the helper is installed; not set on macOS |
 | `macos-clipboard.sh` | `pbcopy`/`pbpaste` parity on Linux (wl-clipboard) |
 | `kubectl-aliases.sh` | `k` alias for kubectl (`kctx` lives in the shell rc files) |
 

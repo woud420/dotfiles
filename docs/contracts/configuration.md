@@ -56,7 +56,7 @@ distinguishes active modules from deliberately disabled stubs.
 | `pbcopy`, `pbpaste` on Linux | Clipboard parity through wl-clipboard | `wl-copy`, `wl-paste` |
 | `Ctrl-R`, `Ctrl-T`, `Alt-C` | fzf history search, file picker, and directory jump in Bash and Zsh | fzf 0.48+ (`fzf --zsh`, `fzf --bash`) or `~/.fzf.*` from the git installer |
 | `ls`, `grep` | Colored output with the shared dircolors palette in both shells | GNU coreutils; `gls`/`gdircolors` on macOS |
-| `sudo -A` | Uses the installed askpass helper when configured | Helper and a supported GUI prompt tool |
+| `sudo -A` on Linux | Uses the installed askpass helper through `SUDO_ASKPASS`, which is not set on macOS | Helper and a supported GUI prompt tool |
 
 `EDITOR` and `VISUAL` prefer Neovim when it is available. Both editors use
 shared Vimscript settings and `~/.vim/plugged`; Neovim reads its CoC JSON from

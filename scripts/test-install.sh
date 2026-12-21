@@ -173,6 +173,17 @@ assert_file "$TEST_HOME/.config/kitty/kitty.conf"
 assert_file "$TEST_HOME/.config/shell-functions/git.sh"
 assert_regular_copy "$TEST_HOME/.config/shell-functions/editor.sh" "$ROOT_DIR/common/shell-functions/editor.sh"
 assert_regular_copy "$TEST_HOME/.config/shell-functions/which.sh" "$ROOT_DIR/common/shell-functions/which.sh"
+assert_file "$TEST_HOME/.local/bin/sudo-askpass"
+expected_askpass="$TEST_HOME/.local/bin/sudo-askpass"
+[[ "$OSTYPE" != darwin* ]] || expected_askpass=""
+for test_shell in bash zsh; do
+    command -v "$test_shell" >/dev/null 2>&1 || continue
+    # shellcheck disable=SC2016
+    actual_askpass="$(env -u SUDO_ASKPASS HOME="$TEST_HOME" "$test_shell" -c \
+        '. "$HOME/.config/shell-functions/sudo.sh"; printf "%s" "${SUDO_ASKPASS:-}"')"
+    [[ "$actual_askpass" == "$expected_askpass" ]] ||
+        fail "$test_shell: SUDO_ASKPASS is '$actual_askpass', expected '$expected_askpass'"
+done
 managed_ssh="$TEST_HOME/.ssh/config.dotfiles"
 common_ssh="$ROOT_DIR/common/ssh/config"
 if [[ "$OSTYPE" == darwin* ]] &&

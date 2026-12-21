@@ -923,7 +923,7 @@ install_shell_functions() {
         done
     fi
 
-    # GUI sudo askpass helper at a stable path (sudo.sh points SUDO_ASKPASS here)
+    # GUI sudo askpass helper at a stable path (sudo.sh points SUDO_ASKPASS here, except on macOS)
     if [[ "$MINIMAL_MODE" == "true" ]]; then
         log_info "Minimal mode: skipping sudo-askpass helper"
     elif state_only_mode; then
