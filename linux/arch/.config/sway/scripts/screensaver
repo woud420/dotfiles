@@ -1,0 +1,33 @@
+#!/usr/bin/env sh
+# Idle animation for swayidle: screensaver start|stop
+# Shows ~/.config/sway/screensaver/index.html when it exists, else cmatrix.
+# It runs as a user unit so stop also catches a window that is still opening.
+
+page="$HOME/.config/sway/screensaver/index.html"
+profile="${XDG_CACHE_HOME:-$HOME/.cache}/screensaver-firefox"
+
+case "$1" in
+    start)
+        if [ -f "$page" ]; then
+            mkdir -p "$profile"
+            # Skip first-run pages, and the safe mode prompt after being stopped.
+            cat >"$profile/user.js" <<'EOF'
+user_pref("browser.aboutwelcome.enabled", false);
+user_pref("browser.startup.homepage_override.mstone", "ignore");
+user_pref("datareporting.policy.dataSubmissionEnabled", false);
+user_pref("toolkit.startup.max_resumed_crashes", -1);
+EOF
+            set -- firefox --no-remote --profile "$profile" --name screensaver --kiosk "file://$page"
+        else
+            set -- kitty --class screensaver --start-as=fullscreen cmatrix -s
+        fi
+        exec systemd-run --user --quiet --collect --unit=screensaver \
+            --setenv=WAYLAND_DISPLAY --setenv=DISPLAY "$@"
+        ;;
+    stop)
+        systemctl --user --quiet stop screensaver 2>/dev/null || true
+        ;;
+    *)
+        exit 64
+        ;;
+esac

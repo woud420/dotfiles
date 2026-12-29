@@ -12,7 +12,7 @@ preserving mode has its own limited [scope](installer.md#preserving-an-existing-
 | `common/shell/.bashrc.server` | `~/.bashrc` | Server Bash in minimal mode |
 | `common/shell/.gnu_aliases`, `.dircolors` | `~/.gnu_aliases`, `~/.dircolors` | GNU aliases and colors |
 | `common/shell-functions/*.sh` | `~/.config/shell-functions/` | Shared modules, including disabled stubs |
-| `common/git/.gitconfig` | `~/.gitconfig` | Aliases, hooks path, commit template, local include, and shared Git policy |
+| `common/git/.gitconfig` | `~/.gitconfig` | Aliases, hooks path, commit template, the trace2 include, and shared Git policy |
 | `common/git/.gitignore_global` | `~/.config/git/ignore` | Global ignores |
 | `common/git/commit-template.md` | `~/.config/git/commit-template.md` | Commit template |
 | `common/git/hooks/*`, excluding its README | `~/.config/git/hooks/` | Global pre-commit/pre-push hooks |
@@ -56,7 +56,7 @@ distinguishes active modules from deliberately disabled stubs.
 | `pbcopy`, `pbpaste` on Linux | Clipboard parity through wl-clipboard | `wl-copy`, `wl-paste` |
 | `Ctrl-R`, `Ctrl-T`, `Alt-C` | fzf history search, file picker, and directory jump in Bash and Zsh | fzf 0.48+ (`fzf --zsh`, `fzf --bash`) or `~/.fzf.*` from the git installer |
 | `ls`, `grep` | Colored output with the shared dircolors palette in both shells | GNU coreutils; `gls`/`gdircolors` on macOS |
-| `sudo -A` | Uses the installed askpass helper when configured | Helper and a supported GUI prompt tool |
+| `sudo -A` on Linux | Uses the installed askpass helper through `SUDO_ASKPASS`, which is not set on macOS | Helper and a supported GUI prompt tool |
 
 `EDITOR` and `VISUAL` prefer Neovim when it is available. Both editors use
 shared Vimscript settings and `~/.vim/plugged`; Neovim reads its CoC JSON from

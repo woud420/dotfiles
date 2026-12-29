@@ -26,6 +26,10 @@ printf 'pre-install bashrc\n' > "$TEST_HOME/.bashrc"
 # Stands in for /etc on Arch: the Rex step adds its repository here
 printf '[options]\n' > "$TEST_HOME/etc/pacman.conf"
 printf 'stale vimrc\n' > "$TEST_HOME/.vimrc"
+# What git-ai's install-hooks leaves in ~/.gitconfig
+TRACE2_TARGET="af_unix:stream:$TEST_HOME/.git-ai/internal/daemon/trace2.sock"
+printf '[user]\n\tname = Pre Install\n[trace2]\n\teventTarget = %s\n\teventNesting = 0\n' \
+    "$TRACE2_TARGET" > "$TEST_HOME/.gitconfig"
 cat > "$TEST_HOME/.ssh/config" <<'SSH_CONFIG'
 Host github.com
   User git
@@ -124,6 +128,7 @@ run_installer() {
 
     HOME="$home" \
     CODEX_HOME="$home/.codex" \
+    CLAUDE_CONFIG_DIR="$home/claude profile" \
     PATH="$STUB_DIR:$PATH" \
     KITTY_PID='' \
     DOTFILES_SKIP_PRIVATE_SKILLS="${DOTFILES_SKIP_PRIVATE_SKILLS:-1}" \
@@ -137,6 +142,9 @@ run_installer() {
         "$ROOT_DIR/install.sh" "$@"
 }
 
+mkdir -p "$TEST_HOME/claude profile"
+printf '%s\n' '{"hooks":{"SessionEnd":[{"hooks":[{"type":"command","command":"true"}]}]}}' > "$TMP_DIR/claude-original.json"
+cp "$TMP_DIR/claude-original.json" "$TEST_HOME/claude profile/settings.json"
 run_installer "$TEST_HOME" "$INSTALL_BACKUP" --no-packages > "$TMP_DIR/install.log"
 
 if ! command -v agy >/dev/null && ! command -v antigravity >/dev/null &&
@@ -147,6 +155,13 @@ fi
 assert_regular_copy "$TEST_HOME/.bashrc" "$ROOT_DIR/common/shell/.bashrc"
 assert_regular_copy "$TEST_HOME/.zshrc" "$ROOT_DIR/common/shell/.zshrc"
 assert_regular_copy "$TEST_HOME/.gitconfig" "$ROOT_DIR/common/git/.gitconfig"
+trace2_file="$TEST_HOME/.config/git/trace2.gitconfig"
+[[ "$(git config --file "$trace2_file" trace2.eventTarget)" == "$TRACE2_TARGET" ]] ||
+    fail "trace2.eventTarget was not moved to $trace2_file"
+[[ "$(git config --file "$trace2_file" trace2.eventNesting)" == "0" ]] ||
+    fail "trace2.eventNesting was not moved to $trace2_file"
+[[ "$(HOME="$TEST_HOME" GIT_CONFIG_NOSYSTEM=1 git config --global --includes trace2.eventTarget)" == "$TRACE2_TARGET" ]] ||
+    fail "the installed ~/.gitconfig does not include $trace2_file"
 assert_regular_copy "$TEST_HOME/.vim/vimrc" "$ROOT_DIR/.vim/vimrc"
 [[ ! -e "$TEST_HOME/.vimrc" ]] || fail "stale ~/.vimrc was not retired (it shadows ~/.vim/vimrc)"
 assert_regular_copy "$TEST_HOME/.config/nvim/init.vim" "$ROOT_DIR/common/nvim/init.vim"
@@ -158,6 +173,17 @@ assert_file "$TEST_HOME/.config/kitty/kitty.conf"
 assert_file "$TEST_HOME/.config/shell-functions/git.sh"
 assert_regular_copy "$TEST_HOME/.config/shell-functions/editor.sh" "$ROOT_DIR/common/shell-functions/editor.sh"
 assert_regular_copy "$TEST_HOME/.config/shell-functions/which.sh" "$ROOT_DIR/common/shell-functions/which.sh"
+assert_file "$TEST_HOME/.local/bin/sudo-askpass"
+expected_askpass="$TEST_HOME/.local/bin/sudo-askpass"
+[[ "$OSTYPE" != darwin* ]] || expected_askpass=""
+for test_shell in bash zsh; do
+    command -v "$test_shell" >/dev/null 2>&1 || continue
+    # shellcheck disable=SC2016
+    actual_askpass="$(env -u SUDO_ASKPASS HOME="$TEST_HOME" "$test_shell" -c \
+        '. "$HOME/.config/shell-functions/sudo.sh"; printf "%s" "${SUDO_ASKPASS:-}"')"
+    [[ "$actual_askpass" == "$expected_askpass" ]] ||
+        fail "$test_shell: SUDO_ASKPASS is '$actual_askpass', expected '$expected_askpass'"
+done
 managed_ssh="$TEST_HOME/.ssh/config.dotfiles"
 common_ssh="$ROOT_DIR/common/ssh/config"
 if [[ "$OSTYPE" == darwin* ]] &&
@@ -198,7 +224,7 @@ if [[ "${DOTFILES_SKIP_PRIVATE_SKILLS:-1}" == "0" ]]; then
     assert_regular_copy "$TEST_HOME/.agents/skills/skillpack-sync/SKILL.md" \
         "$ROOT_DIR/private/skills/skillpack-sync/SKILL.md"
     for skill in session-review skill-improve; do
-        assert_regular_copy "$TEST_HOME/.claude/skills/$skill/SKILL.md" \
+        assert_regular_copy "$TEST_HOME/claude profile/skills/$skill/SKILL.md" \
             "$ROOT_DIR/private/skills/$skill/SKILL.md"
     done
     [[ ! -e "$TEST_HOME/.agents/skills/archive-triage" ]] \
@@ -252,6 +278,17 @@ for event, _, handler in handlers:
         assert command[1:] == [str(home / ".agents/skills/session-review/scripts/end_review.py"), "codex"]
         assert Path(command[1]).is_file()
 
+claude = home / "claude profile"
+groups = json.loads((claude / "settings.json").read_text())["hooks"]["SessionEnd"]
+commands = [shlex.split(h["command"]) for group in groups for h in group["hooks"]]
+assert commands[0] == ["true"]
+if sys.argv[2] == "0":
+    assert len(commands) == 2
+    worker = claude / "skills/session-review/scripts/end_review.py"
+    assert commands[1][1:] == [str(worker), "claude"] and worker.is_file()
+else:
+    assert len(commands) == 1
+
 prefs = home / ".git-ai/config.json"
 settings = json.loads(prefs.read_text())
 assert settings["codex_hooks_format"] == "hooks_json"
@@ -261,6 +298,10 @@ config["hooks"]["Stop"].append({"hooks": [{"type": "command", "command": "true"}
 path.write_text(json.dumps(config))
 PYTEST
 
+if [[ "${DOTFILES_SKIP_PRIVATE_SKILLS:-1}" == "0" ]]; then
+    cmp "$TMP_DIR/claude-original.json" "$INSTALL_BACKUP/files/claude profile/settings.json"
+fi
+cp "$TEST_HOME/claude profile/settings.json" "$TMP_DIR/claude-before-reinstall.json"
 cp "$TEST_HOME/.codex/hooks.json" "$TMP_DIR/hooks-before-reinstall.json"
 cp "$TEST_HOME/.git-ai/config.json" "$TMP_DIR/git-ai-before-reinstall.json"
 cp "$STUB_DIR/gemini" "$TEST_HOME/.local/bin/agy"
@@ -278,6 +319,7 @@ targets = [(manifest.parent / entry["path"]).resolve()
 assert targets == [(home / ".agents/skills").resolve()]
 PYTEST
 
+cmp "$TEST_HOME/claude profile/settings.json" "$TMP_DIR/claude-before-reinstall.json"
 cmp "$TEST_HOME/.codex/hooks.json" "$TMP_DIR/hooks-before-reinstall.json"
 cmp "$TEST_HOME/.git-ai/config.json" "$TMP_DIR/git-ai-before-reinstall.json"
 
@@ -348,6 +390,13 @@ fi
 
 run_installer "$DRY_HOME" "$TMP_DIR/dry-backup" --dry-run --no-packages > "$TMP_DIR/dry-run.log"
 [[ -z "$(find "$DRY_HOME" -mindepth 1 -print -quit)" ]] || fail "--dry-run changed HOME"
+
+DRY_TRACE2_HOME="$TMP_DIR/dry-trace2-home"
+mkdir -p "$DRY_TRACE2_HOME"
+printf '[trace2]\n\teventTarget = /tmp/x.sock\n' > "$DRY_TRACE2_HOME/.gitconfig"
+run_installer "$DRY_TRACE2_HOME" "$TMP_DIR/dry-trace2-backup" --dry-run --no-packages > "$TMP_DIR/dry-trace2.log"
+grep -Fq "Would move trace2 settings" "$TMP_DIR/dry-trace2.log" || fail "--dry-run did not report the trace2 move"
+[[ ! -e "$DRY_TRACE2_HOME/.config/git/trace2.gitconfig" ]] || fail "--dry-run wrote the trace2 file"
 [[ ! -e "$TMP_DIR/dry-backup" ]] || fail "--dry-run created a backup directory"
 ! grep -Fxq 'rtk gain' "$STUB_LOG" || fail "installer opened RTK usage history to detect the CLI"
 

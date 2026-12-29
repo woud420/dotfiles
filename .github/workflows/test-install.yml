@@ -11,53 +11,10 @@ env:
   DOTFILES_SKIP_PRIVATE_SKILLS: "1"
 
 jobs:
-  # Fast syntax/parse checks that don't need install.sh
-  lint:
+  installer-smoke:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Shell syntax check (bash -n)
-        run: |
-          echo "=== Checking shell configs ==="
-          fail=0
-          bash -n common/shell/.bashrc && echo "PASS: .bashrc" || { echo "FAIL: .bashrc"; fail=1; }
-          bash -n common/shell/.bashrc.server && echo "PASS: .bashrc.server" || { echo "FAIL: .bashrc.server"; fail=1; }
-
-          echo "=== Checking shell functions ==="
-          for f in common/shell-functions/*.sh; do
-            bash -n "$f" && echo "PASS: $(basename $f)" || { echo "FAIL: $(basename $f)"; fail=1; }
-          done
-
-          echo "=== Checking scripts ==="
-          for f in scripts/*.sh; do
-            bash -n "$f" && echo "PASS: $(basename $f)" || { echo "FAIL: $(basename $f)"; fail=1; }
-          done
-          exit $fail
-
-      - name: Zsh syntax check
-        run: |
-          sudo apt-get update && sudo apt-get install -y zsh
-          zsh -n common/shell/.zshrc && echo "PASS: .zshrc" || { echo "FAIL: .zshrc"; exit 1; }
-
-      - name: ShellCheck
-        uses: ludeeus/action-shellcheck@master
-        with:
-          scandir: ./common/shell-functions
-          severity: error
-
-      - name: Git config parse check
-        run: |
-          git config --file common/git/.gitconfig --list > /dev/null
-          echo "PASS: .gitconfig parses ($(git config --file common/git/.gitconfig --get-regexp '^alias\.' | wc -l) aliases found)"
-
-      - name: Vim CoC settings JSON validation
-        run: |
-          python3 -c "import json; json.load(open('.vim/coc-settings.json'))" && echo "PASS: coc-settings.json" || { echo "FAIL: coc-settings.json"; exit 1; }
-
-      - name: install.sh syntax check
-        run: |
-          bash -n install.sh && echo "PASS: install.sh" || { echo "FAIL: install.sh"; exit 1; }
 
       - name: Installer smoke test (temp HOME)
         run: ./scripts/test-install.sh
@@ -67,7 +24,7 @@ jobs:
 
   test-arch:
     runs-on: ubuntu-latest
-    needs: lint
+    needs: installer-smoke
     container:
       image: archlinux:latest
     steps:
@@ -241,7 +198,7 @@ jobs:
 
   test-debian:
     runs-on: ubuntu-latest
-    needs: lint
+    needs: installer-smoke
     container:
       image: debian:bookworm
     steps:
@@ -327,7 +284,7 @@ jobs:
 
   test-macos:
     runs-on: macos-latest
-    needs: lint
+    needs: installer-smoke
     steps:
       - uses: actions/checkout@v4
 

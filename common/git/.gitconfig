@@ -91,3 +91,7 @@
 [credential "https://gist.github.com"]
 	helper =
 	helper = !gh auth git-credential
+# trace2 targets are absolute paths on one machine (git-ai's daemon socket), so they
+# live outside the shared config. install.sh moves them there; a missing file is ignored.
+[include]
+	path = ~/.config/git/trace2.gitconfig
