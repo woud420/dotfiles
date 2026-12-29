@@ -107,3 +107,14 @@ help:
 	@echo ""
 	@echo "Direct script usage:"
 	@echo "  ./install.sh --help  # Show all script options"
+
+.PHONY: lint-tools static-checks lint-all
+lint-all static-checks: export PATH := $(CURDIR)/ci/lint/.tools/bin:$(PATH)
+
+lint-tools:
+	bash ci/lint/setup.sh
+
+static-checks:
+	bash ci/lint/checks.sh
+
+lint-all: static-checks shellcheck

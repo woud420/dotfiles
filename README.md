@@ -23,3 +23,9 @@ cd dotfiles
 - [Arch desktop](docs/operations/arch-desktop.md): SwayFX, Waybar and Firefox
 
 Everything else is indexed in [docs](docs/README.md).
+
+## Local lint checks
+
+Run `make lint-tools` once per checkout and after tool updates, then `make lint-all` for
+the same checks as the Lint job. Use GNU Make, Node 26, Python 3.13 or 3.14, jq and Zsh.
+These checks do not install dotfiles or require the private skills submodule.
