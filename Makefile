@@ -1,4 +1,4 @@
-.PHONY: all help install install-minimal install-no-packages install-preserve-existing install-dry-run install-copy install-git-hooks check check-live test-install check-editor doctor backup brew-sync clean-backup
+.PHONY: all help install install-minimal install-no-packages install-preserve-existing install-dry-run install-copy install-git-hooks check shellcheck check-live test-install check-editor doctor backup brew-sync clean-backup
 .ONESHELL:
 
 SHELL		= /bin/bash
@@ -24,6 +24,22 @@ install-dry-run:
 
 install-copy:
 	$(DOTFILE_DIR)/install.sh --copy
+
+# Only the three legacy Waybar modules still rely on unquoted expansions.
+WAYBAR_MODULES := $(wildcard linux/arch/.config/waybar/modules/*.sh)
+WAYBAR_LEGACY := $(filter %/spotify.sh %/system-graph.sh %/weather.sh,$(WAYBAR_MODULES))
+SHELLCHECK_RULES := SC2148,SC2164,SC3010,SC3040
+
+shellcheck:
+	set -e
+	shellcheck --severity=error common/shell-functions/*.sh
+	shellcheck -i $(SHELLCHECK_RULES),SC2086 install.sh scripts/*.sh common/shell-functions/*.sh \
+		common/git/hooks/pre-commit common/git/hooks/pre-push linux/arch/bin/sway \
+		linux/arch/.config/sway/scripts/* linux/arch/.config/waybar/waybar.sh \
+		$(filter-out $(WAYBAR_LEGACY),$(WAYBAR_MODULES))
+	shellcheck -s bash -i SC2086,SC2164 common/shell/.bash_profile common/shell/.bashrc \
+		common/shell/.bashrc.server common/shell/.gnu_aliases
+	$(if $(WAYBAR_LEGACY),shellcheck -i $(SHELLCHECK_RULES) $(WAYBAR_LEGACY))
 
 check: test-install
 	bash -n $(DOTFILE_DIR)/install.sh
@@ -78,6 +94,7 @@ help:
 	@echo ""
 	@echo "Checks:"
 	@echo "  make check              # Lint installer scripts + run smoke test"
+	@echo "  make shellcheck         # Check shell scripts, hooks and Bash startup files"
 	@echo "  make check-live         # Compare managed live files with the repo"
 	@echo "  make test-install       # Run the installer against a temp HOME"
 	@echo "  make check-editor       # Verify vim/nvim behavior parity"
