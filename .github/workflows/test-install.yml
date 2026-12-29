@@ -35,16 +35,15 @@ jobs:
           done
           exit $fail
 
+      - name: Install shell tools
+        run: sudo apt-get update && sudo apt-get install -y zsh shellcheck
+
       - name: Zsh syntax check
         run: |
-          sudo apt-get update && sudo apt-get install -y zsh
           zsh -n common/shell/.zshrc && echo "PASS: .zshrc" || { echo "FAIL: .zshrc"; exit 1; }
 
       - name: ShellCheck
-        uses: ludeeus/action-shellcheck@master
-        with:
-          scandir: ./common/shell-functions
-          severity: error
+        run: make shellcheck
 
       - name: Git config parse check
         run: |
