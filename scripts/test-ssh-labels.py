@@ -124,6 +124,7 @@ case "$1" in
     alpha|beta|other|retry|custom)
         kill -TSTP "$$"
         echo "resumed $1" >> "$LOG"
+        if [ "$1" = alpha ] || [ "$1" = custom ]; then exit 42; fi
         if [ "$1" = beta ]; then
             kill -TSTP "$$"
             echo "resumed again" >> "$LOG"
@@ -160,17 +161,21 @@ case "$*" in
     *) args="$*"; echo "${args##*title=}" >> "$LOG" ;;
 esac
 ''')
+    # Zsh can report zero for a resumed shell function. Compare with builtin fg.
     commands = b'''fg() { echo custom-fg >> "$LOG"; builtin fg "$@"; }
 source "$HOOK"
 ssh custom
 echo "tracked ${#_ssh_job_hosts[@]}" >> "$LOG"
 fg
+native_status=$?
 unset -f fg
 source "$HOOK"
 ssh alpha
 ssh failed
 ssh beta
 fg %1
+resumed_status=$?
+[[ $resumed_status == "$native_status" ]] || echo "status mismatch $resumed_status $native_status" >> "$LOG"
 fg
 fg
 command ssh other

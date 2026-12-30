@@ -156,6 +156,7 @@ _ssh_with_label() {
     fi
     trap 'rc=130' INT
     if [[ -n $resume_pid ]]; then
+        unset "_ssh_job_hosts[$resume_pid]"
         builtin fg "$@" || rc=$?
         # In Zsh a repeated stop returns directly from fg in the parent.
         if [[ -n ${ZSH_VERSION:-} ]] && _ssh_job_pid "$@" && [[ $REPLY == "$resume_pid" ]]; then
@@ -206,7 +207,6 @@ if [[ $_ssh_label_target != kitty ]] && ! typeset -f fg >/dev/null && ! alias fg
             pid=$REPLY
             if [[ -n $_ssh_spec ]]; then set -- "$_ssh_spec"; fi
             host=${_ssh_job_hosts[$pid]}
-            unset "_ssh_job_hosts[$pid]"
             _ssh_with_label "$host" "$pid" "$@"
         else
             builtin fg "$@"
