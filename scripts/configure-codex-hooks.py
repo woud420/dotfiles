@@ -7,6 +7,26 @@ import shlex
 import tempfile
 
 
+def ensure_command_hook(groups, matcher, command):
+    matching = [group for group in groups if group.get("matcher") == matcher]
+    for group in matching:
+        for hook in group["hooks"]:
+            if hook.get("command") == command and hook.get("type") == "command":
+                return hook
+
+    # Search every matching group before adding a command to the first one.
+    if matching:
+        group = matching[0]
+    else:
+        group = {"hooks": []}
+        if matcher is not None:
+            group["matcher"] = matcher
+        groups.append(group)
+    hook = {"type": "command", "command": command}
+    group["hooks"].append(hook)
+    return hook
+
+
 def configure_hooks(config):
     events = config.setdefault("hooks", {})
     checkpoint = shlex.join([str(Path.home() / ".git-ai/bin/git-ai"),
@@ -24,22 +44,10 @@ def configure_hooks(config):
         ("Stop", None, checkpoint, "Git AI · Run checkpoint command at turn end", None),
     ]
     for event, matcher, command, label, timeout in definitions:
-        groups = events.setdefault(event, [])
-        matching = [g for g in groups if g.get("matcher") == matcher]
-        existing = next((h for g in matching for h in g["hooks"]
-                         if h.get("command") == command and h.get("type") == "command"), None)
-        if existing is None:
-            if not matching:
-                group = {"hooks": []}
-                if matcher is not None:
-                    group["matcher"] = matcher
-                groups.append(group)
-                matching.append(group)
-            existing = {"type": "command", "command": command}
-            matching[0]["hooks"].append(existing)
-        existing["statusMessage"] = label
+        hook = ensure_command_hook(events.setdefault(event, []), matcher, command)
+        hook["statusMessage"] = label
         if timeout is not None:
-            existing["timeout"] = timeout
+            hook["timeout"] = timeout
 
 
 def update(path, configure, check):

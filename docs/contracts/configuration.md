@@ -12,6 +12,7 @@ preserving mode has its own limited [scope](installer.md#preserving-an-existing-
 | `common/shell/.bashrc.server` | `~/.bashrc` | Server Bash in minimal mode |
 | `common/shell/.gnu_aliases`, `.dircolors` | `~/.gnu_aliases`, `~/.dircolors` | GNU aliases and colors |
 | `common/shell-functions/*.sh` | `~/.config/shell-functions/` | Shared modules, including disabled stubs |
+| `common/shell-functions/ssh/` | `~/.config/shell-functions/ssh/` | Rex label script and, on macOS, Ghostty tab script |
 | `common/git/.gitconfig` | `~/.gitconfig` | Aliases, hooks path, commit template, the trace2 include, and shared Git policy |
 | `common/git/.gitignore_global` | `~/.config/git/ignore` | Global ignores |
 | `common/git/commit-template.md` | `~/.config/git/commit-template.md` | Commit template |
@@ -20,6 +21,7 @@ preserving mode has its own limited [scope](installer.md#preserving-an-existing-
 | `linux/arch/sshd/05-pq-kex.conf` | `/etc/ssh/sshd_config.d/05-pq-kex.conf` | Arch with sshd and OpenSSH 9.9+, full mode only. Post-quantum-only sshd key exchange; see the [SSH server guide](../operations/ssh-server.md) |
 | `linux/arch/rex/rex.conf` | `/etc/pacman.d/rex.conf`, plus one `Include` line in `/etc/pacman.conf` | Arch, full mode only. Rex pacman repository, verified with the vendored `linux/arch/rex/rex.asc` key; see the [Rex server guide](../operations/rex-server.md) |
 | `darwin/kitty.conf` or `linux/common/kitty.conf` | `~/.config/kitty/kitty.conf` | Selected by OS |
+| `darwin/ssh_dock.py` | `~/.config/kitty/ssh_dock.py` | macOS Kitty watcher for interactive SSH logins |
 | `common/themes/*.conf` | `~/.config/kitty/` | Shared themes |
 | `linux/arch/.config/kitty/*.conf` | `~/.config/kitty/` | Arch theme overrides |
 | `common/htop/htoprc` | `~/.config/htop/htoprc` | htop settings |

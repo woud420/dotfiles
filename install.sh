@@ -902,26 +902,15 @@ install_rex() {
 install_shell_functions() {
     log_step "Installing shell functions..."
 
-    if state_only_mode; then
-        for func_file in "$DOTFILES_DIR/common/shell-functions/"*.sh; do
-            if [[ -f "$func_file" ]]; then
-                install_file "$func_file" "$HOME/.config/shell-functions/$(basename "$func_file")"
-            fi
-        done
-    elif [[ "$DRY_RUN" == "false" ]]; then
-        mkdir -p "$HOME/.config/shell-functions"
-        for func_file in "$DOTFILES_DIR/common/shell-functions/"*.sh; do
-            if [[ -f "$func_file" ]]; then
-                install_file "$func_file" "$HOME/.config/shell-functions/$(basename "$func_file")"
-            fi
-        done
-    else
-        for func_file in "$DOTFILES_DIR/common/shell-functions/"*.sh; do
-            if [[ -f "$func_file" ]]; then
-                log_info "Would copy: $func_file -> ~/.config/shell-functions/$(basename "$func_file")"
-            fi
-        done
+    local dir="$DOTFILES_DIR/common/shell-functions" target="$HOME/.config/shell-functions" func_file
+    local files=("$dir/ssh/rex.lua")
+    if [[ "$OS" == "macos" ]]; then
+        files+=("$dir/ssh/ghostty.applescript")
     fi
+    # Install the title scripts before the shell hook that uses them.
+    for func_file in "${files[@]}" "$dir"/*.sh; do
+        install_file "$func_file" "$target/${func_file#"$dir"/}"
+    done
 
     # GUI sudo askpass helper at a stable path (sudo.sh points SUDO_ASKPASS here, except on macOS)
     if [[ "$MINIMAL_MODE" == "true" ]]; then
@@ -971,6 +960,7 @@ install_terminal_config() {
     
     if [[ "$DRY_RUN" == "false" ]] || state_only_mode; then
         if [[ "$OS" == "macos" ]]; then
+            install_file "$DOTFILES_DIR/darwin/ssh_dock.py" "$HOME/.config/kitty/ssh_dock.py"
             install_file "$DOTFILES_DIR/darwin/kitty.conf" "$HOME/.config/kitty/kitty.conf"
         else
             install_file "$DOTFILES_DIR/linux/common/kitty.conf" "$HOME/.config/kitty/kitty.conf"
@@ -999,6 +989,7 @@ install_terminal_config() {
     else
         if [[ "$OS" == "macos" ]]; then
             log_info "Would copy: darwin/kitty.conf -> ~/.config/kitty/kitty.conf"
+            log_info "Would copy: darwin/ssh_dock.py -> ~/.config/kitty/ssh_dock.py"
         else
             log_info "Would copy: linux/common/kitty.conf -> ~/.config/kitty/kitty.conf"
         fi
