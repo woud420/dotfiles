@@ -98,12 +98,12 @@ _ssh_job_pid() {
 
 _ssh_remember_stop() {
     local pid REPLY _ssh_spec
-    _ssh_job_pid || return 0
+    [[ -n ${_ssh_track_jobs:-} ]] && _ssh_job_pid || return 0
     pid=$REPLY
     # A high exit code can also be a normal exit. Never relabel another job.
     if [[ -n $2 ]]; then
         [[ $pid == "$2" ]] || return 0
-    elif [[ $pid == "$3" ]]; then
+    elif [[ " $3 " == *[[:space:]]"$pid"[[:space:]]* ]]; then
         return 0
     fi
     _ssh_job_hosts[$pid]=$1
@@ -129,7 +129,10 @@ _ssh_with_label() {
         encoded=$(printf '%s' "$host" | /usr/bin/base64)
         restore=kitty
     else
-        if [[ -z $resume_pid ]] && _ssh_job_pid; then prior=$REPLY; fi
+        # Bash can promote any pre-existing job while SSH is running.
+        if [[ -n ${BASH_VERSION:-} && -z $resume_pid && -n ${_ssh_track_jobs:-} ]]; then
+            prior=$(builtin jobs -p)
+        fi
         if [[ $_ssh_label_target == rex && ${#label} -gt 128 ]]; then label="${label:0:125}…]"; fi
         if previous=$(_ssh_title "$label" 2>/dev/null); then
             restore=title
@@ -142,7 +145,7 @@ _ssh_with_label() {
     # An interrupt must not skip restoration or change the caller's traps.
     if [[ -n ${ZSH_VERSION:-} ]]; then
         setopt localtraps
-        if [[ $restore != kitty && -n $restore && $ZSH_SUBSHELL == 0 ]]; then
+        if [[ $_ssh_label_target != kitty && $ZSH_SUBSHELL == 0 ]]; then
             autoload -Uz add-zsh-hook
             _ssh_pending_title=("$restore" "$label" "$previous" "$host" "$resume_pid" "$prior")
             add-zsh-hook precmd _ssh_after_stop
@@ -193,6 +196,7 @@ ssh() {
 }
 
 if [[ $_ssh_label_target != kitty ]] && ! typeset -f fg >/dev/null && ! alias fg >/dev/null 2>&1; then
+    _ssh_track_jobs=yes
     # Bash 3.2 indexed arrays are sparse. Zsh needs an associative array.
     if [[ -n ${ZSH_VERSION:-} ]]; then typeset -gA _ssh_job_hosts; fi
     function fg() {
