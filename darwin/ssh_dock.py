@@ -88,6 +88,23 @@ class SessionRows:
         else:
             self.start = 0
 
+    def recover_marker(self, screen, end, tip):
+        history = screen.historybuf
+        count = history.count
+        live = self.start >= self.history_size
+        # Before capacity, local history cannot have shifted. If a
+        # clear and a burst arrive together, keep that earlier boundary.
+        if live and count < history.ynum:
+            self.anchor(screen, min(self.history_size, count))
+            return
+
+        unchanged = self.history_size == count and tip == self.history_tip
+        oldest = count if live and unchanged else 0
+        older = reversed(range(oldest, min(self.start, end)))
+        self.start = self.find_start(screen, older)
+        if self.start is None and not live:
+            self.start = 0
+
     def first_row(self, screen):
         if not screen.is_main_linebuf() or self.start == 0:
             return 0
@@ -106,18 +123,7 @@ class SessionRows:
             # A resize can rewrap earlier lines in either direction.
             self.start = self.find_start(screen, reversed(range(end)))
         elif self.start >= end or not line_at(screen, self.start).as_ansi().startswith(BOUNDARIES):
-            # Before capacity, local history cannot have shifted. If a
-            # clear and a burst arrive together, keep that earlier boundary.
-            live = self.start >= self.history_size
-            if live and count < history.ynum:
-                self.anchor(screen, min(self.history_size, count))
-            else:
-                unchanged = self.history_size == count and tip == self.history_tip
-                oldest = count if live and unchanged else 0
-                older = reversed(range(oldest, min(self.start, end)))
-                self.start = self.find_start(screen, older)
-                if self.start is None and not live:
-                    self.start = 0
+            self.recover_marker(screen, end, tip)
         if self.start is None:
             # Clearing the live screen can erase the marker but leave local history.
             self.anchor(screen, count)
@@ -219,6 +225,16 @@ class WindowSessions:
         sessions.pop(self.window.id, None)
         remove_timer(self.timer)
 
+    def prune_exited_jobs(self, foreground):
+        # A suspended job still exists after the shell regains the TTY.
+        for job in tuple(self.jobs):
+            if job == foreground:
+                continue
+            try:
+                os.getpgid(job)
+            except ProcessLookupError:
+                del self.jobs[job]
+
     def update(self, host=None):
         try:
             group = os.tcgetpgrp(self.window.child.child_fd)
@@ -236,13 +252,7 @@ class WindowSessions:
             self.hide()
         elif group != self.active:
             self.hide()
-        # A suspended job still exists after the shell regains the TTY.
-        for job in tuple(self.jobs):
-            if job != group:
-                try:
-                    os.getpgid(job)
-                except ProcessLookupError:
-                    del self.jobs[job]
+        self.prune_exited_jobs(group)
         if not self.jobs:
             self.stop()
             # A foreground interrupt can skip the shell's trailing clear.
