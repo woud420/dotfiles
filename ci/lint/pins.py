@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 PLATFORMS = {"Darwin-arm64", "Linux-aarch64", "Linux-x86_64"}
-TOOLS = {"actionlint", "deslop-please", "lychee"}
+TOOLS = {"actionlint", "deslop-please", "lychee", "shellcheck"}
 
 
 def check_lock() -> None:

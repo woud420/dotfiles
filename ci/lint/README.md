@@ -8,11 +8,16 @@ Use `LINT_BASE=HEAD^ make lint-all` to replay a single commit. Fetch the base fi
 
 ## New code
 
+The module cycle check covers Python imports in tracked scripts. The temporary
+package root keeps shell sourcing and private skill content out of that check.
+
 - jscpd compares production clones with the merge base at five lines and 50 tokens.
   Test trees, fixture directories, dependencies and build output are excluded.
 - `new_code.py` matches diagnostics by path, rule and source line text, keeping repeated occurrences. A moved line keeps its allowance. Editing that line can require fixing an existing finding.
 - complexipy fails new or more complex Python functions above 15.
-- Ruff checks `C901`, `PLW1514`.
+- Ruff checks `C901`, `PLW1510`, `PLW1514`.
+- ShellCheck compares SC2086 in the three legacy Waybar modules (weather, system-graph, spotify)
+  against the base. The regular shellcheck target still checks other scripts directly.
 
 ## Updating tools
 

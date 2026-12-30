@@ -52,4 +52,4 @@ mkdir -p "$root"
 git ls-files -z -- '*.py' | tar -cf - --null -T - | tar -xf - -C "$root"
 cd "$root"
 printf '[project]\nname = "dotfiles"\n' > pyproject.toml
-deslop-please --lang python --ignore module-cycle,tangle,field-leak,shallow-module,wide-directory,long-file
+deslop-please --lang python --ignore tangle,field-leak,shallow-module,wide-directory,long-file

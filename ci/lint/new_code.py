@@ -66,7 +66,7 @@ def check_clones(base: str) -> None:
 
 
 def output(root: Path, *command: str | Path) -> str:
-    result = subprocess.run(command, cwd=root, text=True, stdout=subprocess.PIPE)
+    result = subprocess.run(command, cwd=root, text=True, stdout=subprocess.PIPE, check=False)
     if result.returncode not in (0, 1) or (result.returncode and not result.stdout.strip()):
         raise SystemExit(f"{command[0]} failed to produce diagnostics ({result.returncode})")
     return result.stdout
@@ -93,7 +93,7 @@ def findings(root: Path, paths: set[str]) -> Findings:
 
 def compare(base: str) -> None:
     changed = set(git("diff", "--name-only", "--no-renames", "-z", base).split("\0")) - {""}
-    if not any(path.endswith((".py",)) for path in changed):
+    if not any(path.endswith((".py", ".sh")) for path in changed):
         return
     with tempfile.TemporaryDirectory() as folder:
         old = Path(folder).resolve()
@@ -124,7 +124,7 @@ def python_checks(root: Path, paths: set[str]) -> Iterator[Diagnostic]:
         "py312",
         "--preview",
         "--select",
-        "C901,PLW1514",
+        "C901,PLW1510,PLW1514",
         "--output-format",
         "json",
         *files,
@@ -138,8 +138,18 @@ def python_checks(root: Path, paths: set[str]) -> Iterator[Diagnostic]:
         )
 
 
+def legacy_shell(root: Path, paths: set[str]) -> Iterator[Diagnostic]:
+    directory = "linux/arch/.config/waybar/modules"
+    legacy = {f"{directory}/{name}.sh" for name in ("weather", "system-graph", "spotify")}
+    files = sorted(paths & legacy)
+    if files:
+        for item in json.loads(output(root, "shellcheck", "--include=2086", "-f", "json", *files)):
+            yield item["file"], item["line"], "SC2086", item["message"]
+
+
 def diagnostics(root: Path, paths: set[str]) -> Iterator[Diagnostic]:
     yield from python_checks(root, paths)
+    yield from legacy_shell(root, paths)
 
 
 def main() -> None:
@@ -147,7 +157,10 @@ def main() -> None:
     print(f"Lint baseline: {base}", flush=True)
     check_clones(base)
     report = subprocess.run(
-        ["complexipy", "--diff", base, "-mx", "15", "--failed", "."], text=True, stdout=subprocess.PIPE
+        ["complexipy", "--diff", base, "-mx", "15", "--failed", "."],
+        text=True,
+        stdout=subprocess.PIPE,
+        check=False,
     )
     if report.returncode:
         raise SystemExit(report.stdout or "complexipy failed")
