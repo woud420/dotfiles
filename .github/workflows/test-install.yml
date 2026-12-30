@@ -142,6 +142,11 @@ jobs:
           "
           '
 
+      - name: Test SSH dock with Kitty's screen parser
+        run: |
+          cd /home/testuser/dotfiles
+          su testuser -c 'kitty +runpy "import runpy; runpy.run_path(\"scripts/test-ssh-dock.py\")"'
+
       - name: Verify Arch kitty theme is personal-pink overlay
         run: |
           su testuser -c '

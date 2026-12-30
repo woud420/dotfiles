@@ -2,6 +2,8 @@
 
 import runpy
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from kitty.fast_data_types import Screen
 
@@ -80,9 +82,74 @@ for length in (9, 80):
     screen.scroll_to_absolute(2)
     check()
 
+# Without an OSC marker, local rows still rewrap and remote rows enter history.
+for resize in (True, False):
+    screen = Screen(None, 8, 26, 40)
+    session = SessionRows()
+    feed("local-local-local-local\r\n" * (17 if resize else 80) + start + "Rfirst")
+    check()
+    feed("\033[H\033[2JRafter-clear")
+    check()
+    if resize:
+        screen.resize(8, 12)
+    else:
+        feed("\r\n" + "Rrow\r\n" * 60)
+    for offset in range(screen.historybuf.count + 1):
+        screen.scroll_to_absolute(offset)
+        check()
+
+# A blank or repeated history tip must not match empty rows below the cursor.
+for local in ("\r\n" * 5, "\r\nlocal\r\n", "local\r\n\r\n", "same\r\nlocal\r\n"):
+    screen = Screen(None, 8, 26, 40)
+    session = SessionRows()
+    feed(local * 10 + start + "Rfirst")
+    check()
+    feed("\033[H\033[2JRafter-clear")
+    check()
+    screen.resize(8, 12)
+    check()
+
 # A dotfiles prompt already contains its own host label.
 screen = Screen(None, 6, 70, 40)
 session = SessionRows()
 feed(start + "🏘️ [build] [amy@~] ➔ echo ok\r\nResult\r\n🌐 [prod] [amy@~] ➔ ")
 check()
+
+# The foreground job owns the label, even across suspend, a second SSH and fg.
+event = watcher["on_set_user_var"]
+window = SimpleNamespace(id=1, user_vars={}, child=SimpleNamespace(child_fd=5))
+groups = SimpleNamespace(tcgetpgrp=lambda fd: group, getpgid=lambda pid: pid)
+
+
+def fake_dock(boss, owner, host, resumed):
+    return SimpleNamespace(id=2, host=host, resumed=resumed, restore_padding=lambda: None, refresh=lambda: None)
+
+
+def label(value):
+    event(boss, window, {"key": "jm_ssh_dock", "value": value})
+
+
+boss = SimpleNamespace(mark_window_for_close=lambda _id: None)
+with patch.dict(event.__globals__, os=groups, SSHDock=fake_dock,
+                add_timer=lambda *_: 1, remove_timer=lambda _id: None):
+    group = 10
+    label("alpha")
+    state = watcher["sessions"][1]
+    group = 20
+    label("beta")
+    if state.dock.host != "beta":
+        raise AssertionError("second label ignored")
+    label("")
+    group = 1
+    state.refresh(None)
+    if state.dock is not None:
+        raise AssertionError("local prompt labeled")
+    group = 10
+    state.refresh(None)
+    if state.dock.host != "alpha" or not state.dock.resumed:
+        raise AssertionError("wrong resumed host")
+    label(None)
+    if watcher["sessions"]:
+        raise AssertionError("session retained after exit")
+
 print("Kitty SSH dock row tests passed.")

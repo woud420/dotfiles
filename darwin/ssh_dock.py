@@ -1,10 +1,11 @@
 """Display-only Kitty dock for the current SSH session."""
 
+import os
 import re
 
 from kitty.fast_data_types import add_timer, remove_timer, truncate_point_for_length, wcswidth
 
-docks = {}
+sessions = {}
 LABEL_OVERHEAD = 6  # Icon, brackets and spaces
 OUTPUT = "\033]133;C"
 BOUNDARIES = (OUTPUT, "\033]133;A")
@@ -17,16 +18,22 @@ def line_at(screen, index):
     return screen.line(y) if y >= 0 else screen.historybuf.line(-y - 1)
 
 
-def previous_line_hash(screen, index):
+def preceding_hashes(screen, index, lines):
     """Recognize the local command across rewraps without retaining its text."""
+    hashes = []
     parts = []
     while index:
         index -= 1
         line = line_at(screen, index)
         if parts and not line.last_char_has_wrapped_flag():
-            break
+            hashes.append(hash("".join(reversed(parts)).rstrip()))
+            if len(hashes) == lines:
+                return hashes
+            parts = []
         parts.append(str(line))
-    return hash("".join(reversed(parts)).rstrip())
+    if parts:
+        hashes.append(hash("".join(reversed(parts)).rstrip()))
+    return hashes
 
 
 class SessionRows:
@@ -46,12 +53,40 @@ class SessionRows:
         for i in indices:
             marker = line_at(screen, i).as_ansi()
             if self.command is None and marker.startswith(OUTPUT):
-                self.command = previous_line_hash(screen, i)
+                self.command = preceding_hashes(screen, i, 1)
                 return i
             if self.command is not None and marker.startswith(BOUNDARIES) and (
-                    i == 0 or previous_line_hash(screen, i) == self.command):
+                    i == 0 or preceding_hashes(screen, i, 1) == self.command):
                 return i
         return None
+
+    def anchor(self, screen, index):
+        # A clear removes the OSC marker. Follow several preceding logical lines
+        # across rewraps and evictions without retaining terminal contents.
+        self.marked = False
+        self.start = index
+        self.command = preceding_hashes(screen, index, 4)
+        self.grid = (screen.columns, screen.lines)
+
+    def follow_anchor(self, screen, grid, end):
+        resized = self.grid != grid
+        # Skip blank rows below the cursor after a rewrap. A
+        # partial match is valid only when older lines have been evicted.
+        limit = min(self.start, end - 1)
+        if resized:
+            limit = screen.historybuf.count + screen.cursor.y
+        for i in range(limit, 0, -1):
+            if line_at(screen, i - 1).last_char_has_wrapped_flag():
+                continue
+            candidate = preceding_hashes(screen, i, len(self.command))
+            if candidate == self.command[:len(candidate)]:
+                self.start = i
+                return
+        if resized or self.start > screen.historybuf.count:
+            # Rewrapping or a second clear can erase the anchor itself.
+            self.anchor(screen, screen.historybuf.count)
+        else:
+            self.start = 0
 
     def first_row(self, screen):
         if not screen.is_main_linebuf() or self.start == 0:
@@ -64,7 +99,7 @@ class SessionRows:
         # erasing the screen. Keep only a fingerprint of the newest history line.
         tip = hash(str(history.line(0))) if count and count == history.ynum else None
         if not self.marked:
-            self.start = min(self.start, count)
+            self.follow_anchor(screen, grid, end)
         elif self.grid != grid:
             # A resize can rewrap earlier lines in either direction.
             self.start = self.find_start(screen, reversed(range(end)))
@@ -80,8 +115,7 @@ class SessionRows:
                 self.start = 0
         if self.start is None:
             # Clearing the live screen can erase the marker but leave local history.
-            self.start = count
-            self.marked = False
+            self.anchor(screen, count)
         self.history_size, self.history_tip, self.grid = count, tip, grid
         return max(0, self.start - count + screen.scrolled_by)
 
@@ -122,7 +156,7 @@ def draw(dock, rows, host):
 
 
 class SSHDock:
-    def __init__(self, boss, window, host):
+    def __init__(self, boss, window, host, resumed):
         self.host = host
         width = min(wcswidth(host) + LABEL_OVERHEAD, max(LABEL_OVERHEAD + 1, window.screen.columns // 3))
         self.owner = window
@@ -140,10 +174,13 @@ class SSHDock:
         for edge in self.padding:
             window.patch_edge_width("padding", edge, 0.5)
         window.tabref().relayout()
-        self.session.first_row(window.screen)
-        self.timer = add_timer(self.refresh, 0.05, True)
+        if resumed:
+            screen = window.screen
+            self.session.anchor(screen, screen.historybuf.count + screen.cursor.y)
+        else:
+            self.session.first_row(window.screen)
 
-    def refresh(self, timer):
+    def refresh(self):
         screen, side = self.owner.screen, self.dock.screen
         rows = self.session.visible(screen, side.lines)
         state = (side.lines, side.columns, rows)
@@ -151,29 +188,97 @@ class SSHDock:
             draw(self.dock, rows, self.host)
             self.last = state
 
-    def stop(self, *, owner_closed=False):
-        remove_timer(self.timer)
-        if owner_closed:
-            return
+    def restore_padding(self):
         for edge, width in self.padding.items():
             self.owner.patch_edge_width("padding", edge, width)
+
+
+class WindowSessions:
+    """Only the foreground SSH job may display a dock in this window."""
+
+    def __init__(self, boss, window):
+        self.boss = boss
+        self.window = window
+        self.jobs = {}
+        self.active = None
+        self.dock = None
+        self.timer = add_timer(self.refresh, 0.05, True)
+
+    def hide(self):
+        if self.dock is not None:
+            dock, self.dock = self.dock, None
+            dock.restore_padding()
+            self.boss.mark_window_for_close(dock.id)
+
+    def stop(self):
+        sessions.pop(self.window.id, None)
+        remove_timer(self.timer)
+
+    def update(self, host=None):
+        try:
+            group = os.tcgetpgrp(self.window.child.child_fd)
+        except OSError:
+            self.hide()
+            self.stop()
+            return
+        if host:
+            self.jobs[group] = host
+            self.show(group, resumed=False)
+            return
+        # Very short commands can exit before Kitty receives the set event.
+        if host == "" and group == self.active:
+            self.jobs.pop(group, None)
+            self.hide()
+        elif group != self.active:
+            self.hide()
+        # A suspended job still exists after the shell regains the TTY.
+        for job in tuple(self.jobs):
+            if job != group:
+                try:
+                    os.getpgid(job)
+                except ProcessLookupError:
+                    del self.jobs[job]
+        if not self.jobs:
+            self.stop()
+            # A foreground interrupt can skip the shell's trailing clear.
+            if "jm_ssh_dock" in self.window.user_vars:
+                self.window.set_user_var("jm_ssh_dock", None)
+        elif group in self.jobs:
+            if self.dock is None:
+                self.show(group, resumed=True)
+            self.dock.refresh()
+
+    def show(self, group, resumed):
+        self.hide()
+        self.active = group
+        try:
+            self.dock = SSHDock(self.boss, self.window, self.jobs[group], resumed)
+        except (KeyError, ValueError, RuntimeError, OSError):
+            # Report the launch failure once through Kitty's watcher error log.
+            self.stop()
+            raise
+
+    def refresh(self, timer):
+        self.update()
 
 
 def on_set_user_var(boss, window, data):
     if data["key"] != "jm_ssh_dock":
         return
     host = data["value"]
-    if not host:
-        if (dock := docks.pop(window.id, None)) is not None:
-            dock.stop()
-            boss.mark_window_for_close(dock.id)
-    elif window.id not in docks and host.isprintable() and 0 < len(host) <= 255:
-        docks[window.id] = SSHDock(boss, window, host)
+    if host and (not host.isprintable() or len(host) > 255):
+        return
+    if window.id not in sessions:
+        if not host:
+            return
+        sessions[window.id] = WindowSessions(boss, window)
+    sessions[window.id].update(host or "")
 
 
 def on_close(boss, window, data):
-    for owner, dock in tuple(docks.items()):
-        if window.id in (owner, dock.id):
-            del docks[owner]
-            dock.stop(owner_closed=window.id == owner)
+    for owner, session in tuple(sessions.items()):
+        if window.id == owner or (session.dock and window.id == session.dock.id):
+            session.stop()
+            if window.id != owner:
+                session.dock.restore_padding()
             break

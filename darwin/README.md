@@ -21,11 +21,13 @@ to bypass it for a login.
 | Terminal | Where the label appears |
 | --- | --- |
 | Kitty 0.50+ | A temporary left dock alongside nonblank rows from this login |
-| Ghostty 1.4+ | The tab containing the current TTY |
+| Ghostty 1.4+ | The terminal title, shown in the tab while that split has focus |
 | Superlogical Rex | The current terminal block's label in the pane header |
 
 Ghostty and Rex restore the previous name unless you renamed it during SSH.
-Ghostty uses AppleScript. If macOS Automation is unavailable, it sets a normal
+Suspending SSH in either terminal restores the previous name. Resuming with
+`fg` leaves that name in place. Ghostty uses AppleScript and respects pinned
+tab names. If macOS Automation is unavailable, it sets a normal
 terminal title that remote programs may overwrite. The shell clears the host
 label when SSH exits.
 In Rex, make sure the pane header is visible under Settings → Interface → Panes.
@@ -36,7 +38,8 @@ with the bundled `rex` command.
 The [Kitty watcher](ssh_dock.py) uses an invisible OSC 133 marker to follow
 the start of the connection through scrolling and rewrapping. It draws into
 a separate grid and shortens long names to fit. Global remote control stays
-off. All three labels stay out of copied terminal text. A hostname printed by
+off. Suspending SSH hides the dock. Running `fg` starts labeling again from
+the resumed cursor, leaving the intervening local output alone. All three labels stay out of copied terminal text. A hostname printed by
 the remote prompt itself remains selectable. Kitty skips the duplicate label
 when it recognizes the dotfiles prompt.
 

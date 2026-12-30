@@ -1,10 +1,14 @@
 """Test argument forwarding, label selection and trap cleanup without SSH or a GUI."""
 
+import errno
+import fcntl
 import os
+import select
 import shutil
 import subprocess
 import sys
 import tempfile
+import termios
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -15,7 +19,7 @@ if zsh := shutil.which("zsh"):
 for bash in ("/opt/homebrew/bin/bash", "/usr/local/bin/bash"):
     if Path(bash).is_file():
         shells.append([bash, "--noprofile", "--norc", "-ic"])
-apps = ("rex", "ghostty") if sys.platform == "darwin" else ("rex",)
+apps = ("rex", "kitty", "ghostty") if sys.platform == "darwin" else ("rex", "kitty")
 hook = sys.argv[1] if len(sys.argv) > 1 else str(root / "common/shell-functions/ssh.sh")
 env = dict(os.environ, TERM_PROGRAM="", REX_BLOCK="", TERM="xterm-kitty", KITTY_WINDOW_ID="1", JM_KITTY_DOCK="1", SSH_CONNECTION="")
 parse = 'source "$1" || exit 1; shift; if _ssh_destination "$@"; then printf "%s" "$REPLY"; fi'
@@ -43,10 +47,12 @@ for shell in shells:
         if actual != expected:
             raise AssertionError((shell, args, expected, actual))
 
-# Exercise the real traps in a PTY, stubbing just title changes and ssh.
+# Exercise the real traps, Kitty sequences and Rex invocation without a GUI.
 probe = r'''
 source "$1" || exit 1
-_ssh_title() { echo "$_ssh_label_target:$#:$1:$2" >> "$LOG"; echo "old title"; }
+if [[ $_ssh_label_target == ghostty ]]; then
+    _ssh_title() { echo "ghostty:$#:$1:$2" >> "$LOG"; echo "old title"; }
+fi
 trap 'echo outer >> "$LOG"' EXIT
 ssh other uptime
 ssh piped </dev/null
@@ -56,10 +62,13 @@ with tempfile.TemporaryDirectory() as directory:
     fake = Path(directory) / "ssh"
     fake.write_text('#!/bin/sh\necho "ssh:$*" >> "$LOG"\nexit 42\n')
     fake.chmod(0o755)
+    rex = Path(directory) / "rex"
+    rex.write_text('#!/bin/sh\necho "rex:$*" >> "$LOG"\necho "007"\n')
+    rex.chmod(0o755)
     log = Path(directory) / "calls"
     for shell in shells:
         for app in apps:
-            test_env = dict(env, TERM_PROGRAM=app, TERM="xterm-256color", KITTY_WINDOW_ID="",
+            test_env = dict(env, TERM_PROGRAM=app, HOME=directory,
                             REX_BLOCK="block:test" if app == "rex" else "", LOG=str(log), PATH=directory)
             log.write_text("")
             master, slave = os.openpty()
@@ -67,11 +76,71 @@ with tempfile.TemporaryDirectory() as directory:
                 result = subprocess.run(
                     [*shell, probe, "test", hook],
                     env=test_env, stdin=slave, stdout=slave, stderr=slave, timeout=5)
+                output = os.read(master, 8192) if select.select([master], [], [], 0)[0] else b""
             finally:
                 os.close(slave)
                 os.close(master)
-            expected = ["ssh:other uptime", "ssh:piped", f"{app}:1:🏘️ [staging]:",
-                        "ssh:-J relay ada@staging", f"{app}:2:🏘️ [staging]:old title", "outer"]
+            expected = ["ssh:other uptime", "ssh:piped", "ssh:-J relay ada@staging", "outer"]
+            if app == "rex":
+                call = (f"rex:--autostart=false --timeout 2s do -b block:test {directory}/"
+                        ".config/shell-functions/ssh/rex.lua id=block:test title=🏘️ [staging]")
+                expected.insert(2, call)
+                expected.insert(-1, call + " previous=:007")
+            elif app == "ghostty":
+                expected.insert(2, "ghostty:1:🏘️ [staging]:")
+                expected.insert(-1, "ghostty:2:🏘️ [staging]:old title")
+            else:
+                start = b"\033]133;C\007\033]1337;SetUserVar=jm_ssh_dock=c3RhZ2luZw==\007"
+                stop = b"\033]133;D\007\033]1337;SetUserVar=jm_ssh_dock\007"
+                if start + stop not in output or output.count(b"jm_ssh_dock") != 2:
+                    raise AssertionError((shell, output))
             if result.returncode != 42 or log.read_text().splitlines() != expected:
                 raise AssertionError((shell, app, result.returncode, log.read_text()))
+    # A controlling terminal is required for the job-specific stop sent by
+    # OpenSSH's suspend escape. The prompt must regain control before fg.
+    def controlling_tty():
+        os.setsid()
+        fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+
+    fake.write_text('''#!/bin/sh
+echo "$1" >> "$LOG"
+if [ "$1" = alpha ]; then
+    kill -TSTP "$$"
+    echo resumed >> "$LOG"
+fi
+''')
+    rex.write_text('''#!/bin/sh
+case "$*" in
+    *previous=:) echo restored >> "$LOG" ;;
+    *) echo labeled >> "$LOG" ;;
+esac
+''')
+    commands = b'source "$HOOK"\nssh alpha\nssh beta\nfg\nexit 0\n'
+    for shell in shells:
+        log.write_text("")
+        master, slave = os.openpty()
+        interactive = [*shell[:-1], shell[-1][:-1]]
+        with subprocess.Popen(
+            interactive, stdin=slave, stdout=slave, stderr=slave,
+            env=dict(env, PATH=directory, HOME=directory, REX_BLOCK="block:test",
+                     LOG=str(log), HOOK=hook, HISTFILE="/dev/null"),
+            preexec_fn=controlling_tty,
+        ) as proc:
+            os.close(slave)
+            try:
+                os.write(master, commands)
+                while select.select([master], [], [], 5)[0]:
+                    try:
+                        if not os.read(master, 8192):
+                            break
+                    except OSError as error:
+                        if error.errno != errno.EIO:
+                            raise
+                        break
+            finally:
+                os.close(master)
+            proc.wait(timeout=2)
+        expected = ["labeled", "alpha", "restored", "labeled", "beta", "restored", "resumed"]
+        if proc.returncode or log.read_text().splitlines() != expected:
+            raise AssertionError((shell, proc.returncode, log.read_text()))
 print("SSH argument and title tests passed.")
