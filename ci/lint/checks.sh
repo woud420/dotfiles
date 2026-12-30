@@ -1,12 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+python3 ci/lint/pins.py
+
 actionlint -shellcheck= -pyflakes=
 
 git ls-files -z -- '*.md' | xargs -0 npx --yes markdownlint-cli@0.50.1 --config ci/lint/markdown.json
 git ls-files -z -- '*.md' | xargs -0 lychee --offline --include-fragments --no-progress
 
 git config --file common/git/.gitconfig --list > /dev/null
+# Verify the private source without fetching or reading its contents in public CI.
+if [[ "$(git config --file .gitmodules --get submodule.private/skills.path)" != private/skills ]] ||
+   [[ "$(git config --file .gitmodules --get submodule.private/skills.url)" != git@github.com:woud420/skills.git ]] ||
+   ! git ls-files --stage -- private/skills | grep -Eq '^160000 [0-9a-f]+ 0[[:space:]]private/skills$'; then
+  echo "Expected private/skills to be a pinned skills submodule." >&2
+  exit 1
+fi
+jq -e 'any(.entries[]; .path == "../../.agents/skills")' common/antigravity/skills.json >/dev/null
 python3 -m json.tool .vim/coc-settings.json > /dev/null
 zsh -n common/shell/.zshrc
 zsh -n common/shell/.gnu_aliases

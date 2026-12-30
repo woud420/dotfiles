@@ -118,3 +118,4 @@ static-checks:
 	bash ci/lint/checks.sh
 
 lint-all: static-checks shellcheck
+	python3 ci/lint/new_code.py
