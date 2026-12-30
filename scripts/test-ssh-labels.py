@@ -120,18 +120,25 @@ with tempfile.TemporaryDirectory() as directory:
 
     fake.write_text('''#!/bin/sh
 echo "$1" >> "$LOG"
-if [ "$1" = alpha ]; then
-    kill -TSTP "$$"
-    echo resumed >> "$LOG"
-fi
+case "$1" in
+    alpha|beta|other)
+        kill -TSTP "$$"
+        echo "resumed $1" >> "$LOG"
+        if [ "$1" = beta ]; then
+            kill -TSTP "$$"
+            echo "resumed again" >> "$LOG"
+        fi
+        ;;
+    failed) exit 255 ;;
+esac
 ''')
     rex.write_text('''#!/bin/sh
 case "$*" in
     *previous=:) echo restored >> "$LOG" ;;
-    *) echo labeled >> "$LOG" ;;
+    *) args="$*"; echo "${args##*title=}" >> "$LOG" ;;
 esac
 ''')
-    commands = b'source "$HOOK"\nssh alpha\nssh beta\nfg\nexit 0\n'
+    commands = b'source "$HOOK"\nssh alpha\nssh failed\nssh beta\nfg %1\nfg\nfg\ncommand ssh other\nfg\nexit 0\n'
     for shell in shells:
         log.write_text("")
         master, slave = os.openpty()
@@ -149,7 +156,15 @@ esac
             finally:
                 os.close(master)
             proc.wait(timeout=2)
-        expected = ["labeled", "alpha", "restored", "labeled", "beta", "restored", "resumed"]
+        expected = [
+            "🏘️ [alpha]", "alpha", "restored",
+            "🏘️ [failed]", "failed", "restored",
+            "🏘️ [beta]", "beta", "restored",
+            "🏘️ [alpha]", "resumed alpha", "restored",
+            "🏘️ [beta]", "resumed beta", "restored",
+            "🏘️ [beta]", "resumed again", "restored",
+            "other", "resumed other",
+        ]
         if proc.returncode or log.read_text().splitlines() != expected:
             raise AssertionError((shell, proc.returncode, log.read_text()))
 print("SSH argument and title tests passed.")

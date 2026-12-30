@@ -25,9 +25,11 @@ to bypass it for a login.
 | Superlogical Rex | The current terminal block's label in the pane header |
 
 Ghostty and Rex restore the previous name unless you renamed it during SSH.
-Suspending SSH in either terminal restores the previous name. Resuming with
-`fg` leaves that name in place. Ghostty uses AppleScript and respects pinned
-tab names. If macOS Automation is unavailable, it sets a normal
+Suspending SSH releases the title. Use `fg` or `fg %1` to show the host again.
+The shell tracks the suspended job and saves the current title on each resume.
+Existing `fg` aliases and functions take precedence. Use `builtin fg` to bypass
+the label. Ghostty uses AppleScript and respects pinned tab names.
+If macOS Automation is unavailable, it sets a normal
 terminal title that remote programs may overwrite. The shell clears the host
 label when SSH exits.
 In Rex, make sure the pane header is visible under Settings → Interface → Panes.
