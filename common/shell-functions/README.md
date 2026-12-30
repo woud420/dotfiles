@@ -1,7 +1,8 @@
 # Shell Functions & Aliases
 
 Sourced by both bash and zsh from `~/.config/shell-functions/` (the installer
-copies every `*.sh` file here).
+copies every `*.sh` file here). The SSH hook runs [Rex Lua](ssh/rex.lua) and
+[Ghostty AppleScript](ssh/ghostty.applescript) only for the matching terminal.
 
 ## Active
 

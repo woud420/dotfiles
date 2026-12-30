@@ -1,9 +1,6 @@
-"""Exercise SSH label dispatch and Kitty's terminal parser without a GUI or network."""
+"""Exercise the SSH dock with Kitty's terminal parser without a GUI or network."""
 
-import os
 import runpy
-import subprocess
-import tempfile
 from pathlib import Path
 
 from kitty.fast_data_types import Screen
@@ -12,70 +9,6 @@ root = Path(__file__).resolve().parents[1]
 watcher = runpy.run_path(str(root / "darwin/ssh_dock.py"))
 SessionRows = watcher["SessionRows"]
 fit_host = watcher["fit_host"]
-
-# Run the same offline checks with macOS Bash, Zsh and Homebrew Bash if installed.
-shells = [["/bin/zsh", "-fic"], ["/bin/bash", "--noprofile", "--norc", "-ic"]]
-for bash in ("/opt/homebrew/bin/bash", "/usr/local/bin/bash"):
-    if Path(bash).is_file():
-        shells.append([bash, "--noprofile", "--norc", "-ic"])
-hook = str(root / "common/shell-functions/ssh.sh")
-env = dict(os.environ, TERM="xterm-kitty", KITTY_WINDOW_ID="1", JM_KITTY_DOCK="1", SSH_CONNECTION="")
-parse = 'source "$1" || exit 1; shift; if _ssh_destination "$@"; then printf "%s" "$REPLY"; fi'
-cases = (
-    (["demo-box"], "demo-box"),
-    (["-p", "22", "-F", "test config", "jm@dock-test.invalid"], "dock-test.invalid"),
-    (["-vv", "-p2200", "-J", "jump", "user@staging"], "staging"),
-    (["-o", "HostName=real.example", "alias"], "alias"),
-    (["--", "192.0.2.1"], "192.0.2.1"),
-    (["ssh://user@[2001:db8::7]:2200"], "2001:db8::7"),
-    (["ssh://example.org:2222"], "example.org"),
-    (["host", "-t"], "host"),
-    (["host", "uname"], ""),
-    (["-NT", "tunnel"], ""),
-    (["-G", "host"], ""),
-    (["-o", "RemoteCommand=uptime", "host"], ""),
-    (["-oRequestTTY=no", "host"], ""),
-    (["-o", "ReQuEsTttY = no", "host"], ""),
-    (["-i", "key file", "-o", "BatchMode=yes", "user@host"], "host"),
-)
-for shell in shells:
-    for args, expected in cases:
-        actual = subprocess.check_output([*shell, parse, "test", hook, *args],
-                                         env=env, text=True, stderr=subprocess.PIPE)
-        if actual != expected:
-            raise AssertionError((shell, args, expected, actual))
-
-# Exercise the real traps in a PTY, stubbing just title changes and ssh.
-probe = r'''
-source "$1" || exit 1
-_ssh_ghostty_title() { echo "tab:$#:$1:$2" >> "$LOG"; echo "old title"; }
-_ssh_rex_label() { echo "pane:$#:$1:$2" >> "$LOG"; echo "old title"; }
-trap 'echo outer >> "$LOG"' EXIT
-ssh other uptime
-ssh -J relay ada@staging
-'''
-with tempfile.TemporaryDirectory() as directory:
-    fake = Path(directory) / "ssh"
-    fake.write_text('#!/bin/sh\necho "ssh:$*" >> "$LOG"\nexit 42\n')
-    fake.chmod(0o755)
-    log = Path(directory) / "calls"
-    for shell in shells:
-        for app, kind in (("ghostty", "tab"), ("rex", "pane")):
-            test_env = dict(env, TERM_PROGRAM=app, TERM="xterm-256color", KITTY_WINDOW_ID="",
-                            REX_BLOCK="block:test" if app == "rex" else "", LOG=str(log), PATH=directory)
-            log.write_text("")
-            master, slave = os.openpty()
-            try:
-                result = subprocess.run(
-                    [*shell, probe, "test", hook],
-                    env=test_env, stdin=slave, stdout=slave, stderr=slave, timeout=5)
-            finally:
-                os.close(slave)
-                os.close(master)
-            expected = ["ssh:other uptime", f"{kind}:1:🏘️ [staging]:",
-                        "ssh:-J relay ada@staging", f"{kind}:2:🏘️ [staging]:old title", "outer"]
-            if result.returncode != 42 or log.read_text().splitlines() != expected:
-                raise AssertionError((shell, app, result.returncode, log.read_text()))
 
 if fit_host("prod", 10) != "prod" or fit_host("abcdef", 10) != "abc…":
     raise AssertionError("host label width")
@@ -152,4 +85,4 @@ screen = Screen(None, 6, 70, 40)
 session = SessionRows()
 feed(start + "🏘️ [build] [amy@~] ➔ echo ok\r\nResult\r\n🌐 [prod] [amy@~] ➔ ")
 check()
-print("SSH argument, Ghostty and Rex label, and Kitty row tests passed.")
+print("Kitty SSH dock row tests passed.")

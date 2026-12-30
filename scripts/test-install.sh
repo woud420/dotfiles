@@ -175,11 +175,15 @@ if [[ "$OSTYPE" == darwin* ]]; then
     if grep -Eq '^brew "rex"([, ]|$)' "$ROOT_DIR/darwin/Brewfile"; then
         fail "Rexify conflicts with the Superlogical Rex CLI"
     fi
+    assert_regular_copy "$TEST_HOME/.config/shell-functions/ssh/ghostty.applescript" "$ROOT_DIR/common/shell-functions/ssh/ghostty.applescript"
     assert_regular_copy "$TEST_HOME/.config/kitty/ssh_dock.py" "$ROOT_DIR/darwin/ssh_dock.py"
 else
+    [[ ! -e "$TEST_HOME/.config/shell-functions/ssh/ghostty.applescript" ]] || fail "Ghostty AppleScript installed on Linux"
     [[ ! -e "$TEST_HOME/.config/kitty/ssh_dock.py" ]] || fail "macOS SSH dock installed on Linux"
 fi
+assert_regular_copy "$TEST_HOME/.config/shell-functions/ssh/rex.lua" "$ROOT_DIR/common/shell-functions/ssh/rex.lua"
 assert_regular_copy "$TEST_HOME/.config/shell-functions/ssh.sh" "$ROOT_DIR/common/shell-functions/ssh.sh"
+python3 "$ROOT_DIR/scripts/test-ssh-labels.py" "$TEST_HOME/.config/shell-functions/ssh.sh"
 assert_file "$TEST_HOME/.config/shell-functions/git.sh"
 assert_regular_copy "$TEST_HOME/.config/shell-functions/editor.sh" "$ROOT_DIR/common/shell-functions/editor.sh"
 assert_regular_copy "$TEST_HOME/.config/shell-functions/which.sh" "$ROOT_DIR/common/shell-functions/which.sh"

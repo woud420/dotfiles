@@ -5,6 +5,7 @@ import re
 from kitty.fast_data_types import add_timer, remove_timer, truncate_point_for_length, wcswidth
 
 docks = {}
+LABEL_OVERHEAD = 6  # Icon, brackets and spaces
 OUTPUT = "\033]133;C"
 BOUNDARIES = (OUTPUT, "\033]133;A")
 # Dotfiles on the server can already display this prefix in the shell prompt.
@@ -91,8 +92,7 @@ class SessionRows:
 
 
 def fit_host(host, columns):
-    # Allow six cells for the icon, brackets and spaces.
-    available = columns - 6
+    available = columns - LABEL_OVERHEAD
     if available < 1:
         return ""
     if wcswidth(host) <= available:
@@ -124,9 +124,9 @@ def draw(dock, rows, host):
 class SSHDock:
     def __init__(self, boss, window, host):
         self.host = host
-        width = min(wcswidth(host) + 6, max(7, window.screen.columns // 3))
+        width = min(wcswidth(host) + LABEL_OVERHEAD, max(LABEL_OVERHEAD + 1, window.screen.columns // 3))
         self.owner = window
-        self.padding = window.padding.top, window.padding.bottom
+        self.padding = {"top": window.padding.top, "bottom": window.padding.bottom}
         self.session = SessionRows()
         self.last = None
         # The watcher draws into the dock's own grid. No SSH data goes to its child.
@@ -137,7 +137,7 @@ class SSHDock:
         )))
         self.dock = boss.window_id_map[self.id]
         # Match the dock's half-point border without changing other panes.
-        for edge in ("top", "bottom"):
+        for edge in self.padding:
             window.patch_edge_width("padding", edge, 0.5)
         window.tabref().relayout()
         self.session.first_row(window.screen)
@@ -151,9 +151,11 @@ class SSHDock:
             draw(self.dock, rows, self.host)
             self.last = state
 
-    def stop(self):
+    def stop(self, *, owner_closed=False):
         remove_timer(self.timer)
-        for edge, width in zip(("top", "bottom"), self.padding):
+        if owner_closed:
+            return
+        for edge, width in self.padding.items():
             self.owner.patch_edge_width("padding", edge, width)
 
 
@@ -171,9 +173,7 @@ def on_set_user_var(boss, window, data):
 
 def on_close(boss, window, data):
     for owner, dock in tuple(docks.items()):
-        if window.id == owner:
+        if window.id in (owner, dock.id):
             del docks[owner]
-            remove_timer(dock.timer)
-        elif window.id == dock.id:
-            del docks[owner]
-            dock.stop()
+            dock.stop(owner_closed=window.id == owner)
+            break

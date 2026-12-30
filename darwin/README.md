@@ -40,10 +40,11 @@ off. All three labels stay out of copied terminal text. A hostname printed by
 the remote prompt itself remains selectable. Kitty skips the duplicate label
 when it recognizes the dotfiles prompt.
 
-Run the [offline tests](../scripts/test-ssh-dock.py) from the repository root
-with Kitty's bundled Python. They cover macOS Bash 3.2, Zsh and Homebrew Bash
-when installed.
+The installer tests run the [shell checks](../scripts/test-ssh-labels.py)
+against a disposable home. Run them separately with Python 3 and the
+[screen tests](../scripts/test-ssh-dock.py) with Kitty's bundled Python.
 
 ```sh
+python3 scripts/test-ssh-labels.py
 kitty +runpy 'import runpy; runpy.run_path("scripts/test-ssh-dock.py")'
 ```
