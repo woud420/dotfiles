@@ -170,6 +170,16 @@ assert_regular_copy "$TEST_HOME/.config/nvim/coc-settings.json" "$ROOT_DIR/.vim/
 assert_file "$TEST_HOME/.gnu_aliases"
 assert_file "$TEST_HOME/.dircolors"
 assert_file "$TEST_HOME/.config/kitty/kitty.conf"
+if [[ "$OSTYPE" == darwin* ]]; then
+    grep -Fxq 'cask "rex-app"' "$ROOT_DIR/darwin/Brewfile" || fail "Superlogical Rex cask missing"
+    if grep -Eq '^brew "rex"([, ]|$)' "$ROOT_DIR/darwin/Brewfile"; then
+        fail "Rexify conflicts with the Superlogical Rex CLI"
+    fi
+    assert_regular_copy "$TEST_HOME/.config/kitty/ssh_dock.py" "$ROOT_DIR/darwin/ssh_dock.py"
+else
+    [[ ! -e "$TEST_HOME/.config/kitty/ssh_dock.py" ]] || fail "macOS SSH dock installed on Linux"
+fi
+assert_regular_copy "$TEST_HOME/.config/shell-functions/ssh.sh" "$ROOT_DIR/common/shell-functions/ssh.sh"
 assert_file "$TEST_HOME/.config/shell-functions/git.sh"
 assert_regular_copy "$TEST_HOME/.config/shell-functions/editor.sh" "$ROOT_DIR/common/shell-functions/editor.sh"
 assert_regular_copy "$TEST_HOME/.config/shell-functions/which.sh" "$ROOT_DIR/common/shell-functions/which.sh"

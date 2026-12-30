@@ -971,6 +971,7 @@ install_terminal_config() {
     
     if [[ "$DRY_RUN" == "false" ]] || state_only_mode; then
         if [[ "$OS" == "macos" ]]; then
+            install_file "$DOTFILES_DIR/darwin/ssh_dock.py" "$HOME/.config/kitty/ssh_dock.py"
             install_file "$DOTFILES_DIR/darwin/kitty.conf" "$HOME/.config/kitty/kitty.conf"
         else
             install_file "$DOTFILES_DIR/linux/common/kitty.conf" "$HOME/.config/kitty/kitty.conf"
@@ -999,6 +1000,7 @@ install_terminal_config() {
     else
         if [[ "$OS" == "macos" ]]; then
             log_info "Would copy: darwin/kitty.conf -> ~/.config/kitty/kitty.conf"
+            log_info "Would copy: darwin/ssh_dock.py -> ~/.config/kitty/ssh_dock.py"
         else
             log_info "Would copy: linux/common/kitty.conf -> ~/.config/kitty/kitty.conf"
         fi
