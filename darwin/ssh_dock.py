@@ -96,23 +96,28 @@ class SessionRows:
         grid = (screen.columns, screen.lines)
         end = count + screen.lines
         # At capacity, the row count alone cannot distinguish scrolling from
-        # erasing the screen. Keep only a fingerprint of the newest history line.
-        tip = hash(str(history.line(0))) if count and count == history.ynum else None
+        # erasing the screen. A single blank or repeated line is ambiguous.
+        tip = None
+        if count and count == history.ynum:
+            tip = tuple(hash(str(history.line(i))) for i in range(min(4, count)))
         if not self.marked:
             self.follow_anchor(screen, grid, end)
         elif self.grid != grid:
             # A resize can rewrap earlier lines in either direction.
             self.start = self.find_start(screen, reversed(range(end)))
         elif self.start >= end or not line_at(screen, self.start).as_ansi().startswith(BOUNDARIES):
-            # Eviction moves the mark towards the oldest row, usually by one.
-            # If the history hasn't moved, don't pick up an older session's mark.
+            # Before capacity, local history cannot have shifted. If a
+            # clear and a burst arrive together, keep that earlier boundary.
             live = self.start >= self.history_size
-            unchanged = self.history_size == count and tip == self.history_tip
-            oldest = count if live and unchanged else 0
-            older = reversed(range(oldest, min(self.start, end)))
-            self.start = self.find_start(screen, older)
-            if self.start is None and not live:
-                self.start = 0
+            if live and count < history.ynum:
+                self.anchor(screen, min(self.history_size, count))
+            else:
+                unchanged = self.history_size == count and tip == self.history_tip
+                oldest = count if live and unchanged else 0
+                older = reversed(range(oldest, min(self.start, end)))
+                self.start = self.find_start(screen, older)
+                if self.start is None and not live:
+                    self.start = 0
         if self.start is None:
             # Clearing the live screen can erase the marker but leave local history.
             self.anchor(screen, count)
@@ -253,10 +258,10 @@ class WindowSessions:
         self.active = group
         try:
             self.dock = SSHDock(self.boss, self.window, self.jobs[group], resumed)
-        except (KeyError, ValueError, RuntimeError, OSError):
-            # Report the launch failure once through Kitty's watcher error log.
-            self.stop()
-            raise
+        finally:
+            # Let Kitty report a failed launch once, without retrying every tick.
+            if self.dock is None:
+                self.stop()
 
     def refresh(self, timer):
         self.update()

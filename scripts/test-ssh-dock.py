@@ -109,6 +109,26 @@ for local in ("\r\n" * 5, "\r\nlocal\r\n", "local\r\n\r\n", "same\r\nlocal\r\n")
     screen.resize(8, 12)
     check()
 
+# Two identical SSH commands. The clear and a burst share one refresh.
+screen = Screen(None, 8, 26, 40)
+session = SessionRows()
+feed("ssh a\r\n" + start + "old\r\n" + "local\r\n" * 12 + "ssh a\r\n" + start + "Rnew")
+check()
+feed("\033[H\033[2J" + "Rrow\r\n" * 20)
+for offset in range(screen.historybuf.count + 1):
+    screen.scroll_to_absolute(offset)
+    check()
+
+# At capacity a blank history tip can replace a different blank history tip.
+screen = Screen(None, 8, 26, 40)
+session = SessionRows()
+feed("local\r\n" * 40 + "\r\n" + "local\r\n" * 6 + "ssh a\r\n" + start + "Rfirst")
+check()
+feed("\r\n" * 9 + "Rlast")
+for offset in range(screen.historybuf.count + 1):
+    screen.scroll_to_absolute(offset)
+    check()
+
 # A dotfiles prompt already contains its own host label.
 screen = Screen(None, 6, 70, 40)
 session = SessionRows()

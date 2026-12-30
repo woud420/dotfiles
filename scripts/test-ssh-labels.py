@@ -47,6 +47,22 @@ for shell in shells:
         if actual != expected:
             raise AssertionError((shell, args, expected, actual))
 
+def read_pty(master, timeout):
+    """Drain queued bytes until the slave closes or stops producing output."""
+    data = bytearray()
+    while select.select([master], [], [], timeout)[0]:
+        try:
+            chunk = os.read(master, 8192)
+        except OSError as error:
+            if error.errno != errno.EIO:  # Linux signals a closed PTY with EIO.
+                raise
+            break
+        if not chunk:
+            break
+        data.extend(chunk)
+    return bytes(data)
+
+
 # Exercise the real traps, Kitty sequences and Rex invocation without a GUI.
 probe = r'''
 source "$1" || exit 1
@@ -76,7 +92,7 @@ with tempfile.TemporaryDirectory() as directory:
                 result = subprocess.run(
                     [*shell, probe, "test", hook],
                     env=test_env, stdin=slave, stdout=slave, stderr=slave, timeout=5)
-                output = os.read(master, 8192) if select.select([master], [], [], 0)[0] else b""
+                output = read_pty(master, 0.1) if app == "kitty" else b""
             finally:
                 os.close(slave)
                 os.close(master)
@@ -129,14 +145,7 @@ esac
             os.close(slave)
             try:
                 os.write(master, commands)
-                while select.select([master], [], [], 5)[0]:
-                    try:
-                        if not os.read(master, 8192):
-                            break
-                    except OSError as error:
-                        if error.errno != errno.EIO:
-                            raise
-                        break
+                read_pty(master, 5)
             finally:
                 os.close(master)
             proc.wait(timeout=2)
